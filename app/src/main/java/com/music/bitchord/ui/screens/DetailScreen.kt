@@ -98,6 +98,9 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.BlurEffect
+import androidx.compose.ui.graphics.GraphicsLayerScope
+import androidx.compose.ui.graphics.TileMode
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Brush
@@ -823,6 +826,7 @@ fun DetailScreen(
                         page = page,
                         palette = palette,
                         sleeveSize = sleeveSize,
+                        scrolled = listState::headerScrolled,
                         fullBleed = fullBleedSleeve,
                         canvas = visibleCanvas,
                         songs = songs,
@@ -1247,6 +1251,8 @@ private fun ReleaseHeader(
     page: DetailPage,
     palette: ArtworkPalette,
     sleeveSize: Dp,
+    /** How far the page has scrolled past the top of this header, read while drawing. */
+    scrolled: () -> Float,
     /**
      * Runs the sleeve the page's width off the top of the screen, dissolving
      * into the page colour like the player's banner, in place of the framed
@@ -1275,6 +1281,8 @@ private fun ReleaseHeader(
     // A placeholder is a sleeve or it is nothing, as on the player: blown out
     // to the page's width it would only tint the top of the screen.
     val bleed = fullBleed && page.thumbnailUrl != null && !artFailed
+    val headerBlur = headerBlurAllowed()
+    val framedTopPx = with(LocalDensity.current) { topBarContentPadding().toPx() }
 
     Column(
         modifier = Modifier
@@ -1305,7 +1313,8 @@ private fun ReleaseHeader(
                         }
                         layout(placeable.width, height) { placeable.place(0, 0) }
                     }
-                    .aspectRatio(if (tallClip != null) TALL_COVER_ASPECT else 1f),
+                    .aspectRatio(if (tallClip != null) TALL_COVER_ASPECT else 1f)
+                    .graphicsLayer { appleHeaderScroll(scrolled(), framed = false, blur = headerBlur) },
             ) {
                 var canvasCover by remember(canvas) { mutableStateOf(0f) }
                 AsyncImage(
@@ -1357,6 +1366,7 @@ private fun ReleaseHeader(
             }
         } else Box(
             Modifier
+                .graphicsLayer { appleHeaderScroll(scrolled() - framedTopPx, framed = true, blur = headerBlur) }
                 .size(sleeveSize)
                 .shadow(SLEEVE_SHADOW, SLEEVE_SHAPE)
                 .background(palette.elevated),
@@ -1780,13 +1790,15 @@ private fun PageBackground(
     val softenFoot = canvas == null && !reduceDynamicBlur &&
         Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
     val art = heroUrl ?: page.thumbnailUrl.artworkAt(HEADER_ART_PX)
+    val headerBlur = headerBlurAllowed()
 
     Box(modifier.clipToBounds()) {
         Box(
             Modifier
                 .fillMaxWidth()
                 .height(artHeight)
-                .offset { IntOffset(0, listState.headerTop(artHeight.toPx()).roundToInt()) },
+                .offset { IntOffset(0, listState.headerTop(artHeight.toPx()).roundToInt()) }
+                .graphicsLayer { appleHeaderScroll(listState.headerScrolled(), framed = false, blur = headerBlur) },
         ) {
             AsyncImage(
                 model = art,
@@ -1865,6 +1877,63 @@ private fun PageBackground(
  */
 private fun LazyListState.headerTop(artHeightPx: Float): Float =
     if (firstVisibleItemIndex == 0) -firstVisibleItemScrollOffset.toFloat() else -artHeightPx * 2f
+
+/** How far item zero has been scrolled off the top; far past any header once it is gone. */
+private fun LazyListState.headerScrolled(): Float =
+    if (firstVisibleItemIndex == 0) firstVisibleItemScrollOffset.toFloat() else 1e6f
+
+/** A live blur on the header artwork: Android 12+ and not turned down in settings. */
+@Composable
+private fun headerBlurAllowed(): Boolean {
+    val reduce by AppSettings.reduceDynamicBlur.collectAsStateWithLifecycle()
+    return !reduce && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
+}
+
+/**
+ * Apple Music's header artwork as the page scrolls, measured frame by frame from a
+ * recording of it. Until the artwork's top reaches the top of the screen it rides
+ * with the page; past that it moves up at half the page's speed, then over a short
+ * stretch goes heavily out of focus, and fades away as the page covers it.
+ *
+ * [pastTop] is how far the page has scrolled since the artwork's top met the top of
+ * the screen (negative before then). Distances are fractions of the artwork's own
+ * drawn height, so a square sleeve, a tall clip and an artist photo all agree.
+ * A framed cover starts to blur almost as soon as it is pinned; one that fills the
+ * width holds sharp until about half of it has gone under.
+ */
+private fun GraphicsLayerScope.appleHeaderScroll(pastTop: Float, framed: Boolean, blur: Boolean) {
+    val past = pastTop.coerceAtLeast(0f)
+    translationY = past * HEADER_PARALLAX
+    val height = size.height
+    if (height <= 0f) return
+    val t = past / height
+    val stops = if (framed) FRAMED_HEADER_STOPS else BLEED_HEADER_STOPS
+    alpha = 1f - rampOver(stops[2], stops[3], t)
+    val radius = HEADER_BLUR.toPx() * rampOver(stops[0], stops[1], t)
+    renderEffect = if (blur && radius >= 0.5f) {
+        // A framed cover's blur spills past its square, as Apple's does; one that runs
+        // to the edges keeps its edge colour instead of darkening at the sides.
+        BlurEffect(radius, radius, if (framed) TileMode.Decal else TileMode.Clamp)
+    } else {
+        null
+    }
+}
+
+/** 0 before [from], 1 after [to], smoothstep between. */
+private fun rampOver(from: Float, to: Float, t: Float): Float {
+    val x = ((t - from) / (to - from)).coerceIn(0f, 1f)
+    return x * x * (3f - 2f * x)
+}
+
+/** The artwork moves up this much for every pixel the page does once pinned. */
+private const val HEADER_PARALLAX = 0.5f
+
+/** Apple's blur at full strength. */
+private val HEADER_BLUR = 18.dp
+
+/** Blur from, blur to, fade from, fade to: fractions of the artwork's height scrolled past the top. */
+private val FRAMED_HEADER_STOPS = floatArrayOf(0.04f, 0.18f, 0.2f, 0.85f)
+private val BLEED_HEADER_STOPS = floatArrayOf(0.45f, 0.56f, 0.6f, 0.88f)
 
 /** Where the blurred copy starts to show and where it has fully taken over. */
 private val SOFT_FOOT_MASK = Brush.verticalGradient(
