@@ -22,6 +22,7 @@ sealed interface AppRoute {
     data object NavidromeDashboard : AppRoute
     data object ListenTogether : AppRoute
     data object WearOs : AppRoute
+    data object Connect : AppRoute
     data object Equalizer : AppRoute
     data object Replay : AppRoute
     data object History : AppRoute

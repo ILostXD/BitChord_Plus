@@ -447,6 +447,7 @@ fun DetailScreen(
         rawSongs.withIndex().associate { (i, s) -> s.videoId to ((if (byTag) s.trackNumber else null) ?: (i + 1)) }
     }
     val isArtist = page.type == BrowseType.ARTIST
+    val disableArtistVideo by AppSettings.disableArtistVideo.collectAsStateWithLifecycle()
     // Whether the top release card's album is already saved isn't on the shelf
     // item; it is read off the album once, as soon as the card is known.
     // The page's own pick (newest year) shows at once; the newest release to the day, joint ones
@@ -567,7 +568,12 @@ fun DetailScreen(
         }
     }
     val pageBackground by AppSettings.collectionBackground.collectAsStateWithLifecycle()
-    val palette = rememberPagePalette(page, appleArt?.heroUrl ?: page.thumbnailUrl, appleArt?.keyColors(), albumInfo)
+    val palette = rememberPagePalette(
+        page = page,
+        imageUrl = appleArt?.heroUrl ?: page.thumbnailUrl,
+        artistKeys = if (disableArtistVideo) appleArt?.stillKeyColors else appleArt?.keyColors(),
+        albumInfo = albumInfo,
+    )
 
     // Narrowing the running order in place — the release equivalent of the
     // filter box on the Local Music tab, and the one thing a long track list
@@ -603,8 +609,11 @@ fun DetailScreen(
             playlistRecsLoading = false
         }
     }
-    val suggested = remember(page.suggestedSongs, query) {
-        page.suggestedSongs.matching(query).map { it.value }
+    // Never a track the playlist already holds: one added from elsewhere
+    // while the page is open leaves the suggestions it was in.
+    val suggested = remember(page.suggestedSongs, songs, query) {
+        val inPlaylist = songs.mapTo(HashSet()) { it.videoId }
+        page.suggestedSongs.filterNot { it.videoId in inPlaylist }.matching(query).map { it.value }
     }
 
     // A device folder's tab and Downloads selection. The selection answers
@@ -653,9 +662,9 @@ fun DetailScreen(
             ?: canvas
     }
     // An artist's clip comes with the same Apple lookup as its photograph.
-    val artistVideo = appleArt?.videoUrl
-    LaunchedEffect(artistVideo, canvasEnabled) {
-        if (isArtist) canvas = artistVideo?.takeIf { canvasEnabled }?.let { CanvasArtwork(url = it) }
+    val artistVideo = if (disableArtistVideo) null else appleArt?.videoUrl
+    LaunchedEffect(artistVideo, canvasEnabled, disableArtistVideo) {
+        if (isArtist) canvas = artistVideo?.takeIf { canvasEnabled && !disableArtistVideo }?.let { CanvasArtwork(url = it) }
     }
     val visibleCanvas = canvas?.takeIf { !disableSpotifyCanvas || it.source != CanvasSource.SPOTIFY }
 

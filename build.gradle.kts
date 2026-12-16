@@ -42,10 +42,10 @@ buildscript {
  * release tag's alone.
  */
 // BitChord+ numbers its releases <upstream major.minor>.<n>, counting on across upstream hotfixes.
-extra["bitchordVersionCode"] = 4204
-extra["bitchordVersionName"] = "1.10.4"
+extra["bitchordVersionCode"] = 4501
+extra["bitchordVersionName"] = "1.11.1"
 // The BitChord release this build has merged. AppUpdateChecker compares it with the newest upstream release.
-extra["bitchordUpstreamVersion"] = "1.10.1"
+extra["bitchordUpstreamVersion"] = "1.11"
 
 /*
  * Bump this by hand before cutting each sideloaded test build ("beta2",

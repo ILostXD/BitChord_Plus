@@ -12,7 +12,7 @@
 <br/>
 
 [![Latest release](https://img.shields.io/github/v/release/ILostXD/BitChord_Plus?style=for-the-badge&labelColor=0d1117&color=fa233b)](https://github.com/ILostXD/BitChord_Plus/releases)
-[![Based on BitChord](https://img.shields.io/badge/based_on-BitChord_v1.10-fa233b?style=for-the-badge&labelColor=0d1117)](https://github.com/kushagrasinghx/BitChord/releases/tag/v1.10)
+[![Based on BitChord](https://img.shields.io/badge/based_on-BitChord_v1.11-fa233b?style=for-the-badge&labelColor=0d1117)](https://github.com/kushagrasinghx/BitChord/releases/tag/v1.11)
 [![License](https://img.shields.io/github/license/ILostXD/BitChord_Plus?style=for-the-badge&labelColor=0d1117)](LICENSE)
 [![Downloads](https://img.shields.io/github/downloads/ILostXD/BitChord_Plus/total?style=for-the-badge&labelColor=0d1117)](https://github.com/ILostXD/BitChord_Plus/releases)
 
@@ -33,7 +33,9 @@
 
 <h1><a id="whats-new"></a>What's new in BitChord+</h1>
 
-Everything [BitChord](https://github.com/kushagrasinghx/BitChord) does, plus your own music server as a first-class part of the app.
+BitChord+ 1.11.1 brings in [BitChord 1.11](https://github.com/kushagrasinghx/BitChord/releases/tag/v1.11), including on-device karaoke, a customizable Home with Speed Dial, the rebuilt Android Auto experience, and BitChord Connect for PC playback handoff. The Upcoming shelf can now be moved or hidden in the Home editor.
+
+BitChord+ also brings your own music server into the app.
 
 <br/>
 
