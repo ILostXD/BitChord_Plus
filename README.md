@@ -193,6 +193,8 @@ BitChord+ is an independent, community-driven third-party audio player and clien
 * **Fair use:** this software is made for personal, educational and fair-use purposes. You are responsible for using it in line with your local copyright laws and YouTube's Terms of Service.
 * **Copyleft:** BitChord+ is free software under the GPLv3, like BitChord. Any distribution must come with the Corresponding Source under the same license.
 
+[Google Drive backup privacy policy](PRIVACY.md)
+
 ## License
 
 Licensed under the **GNU General Public License v3.0 (GPLv3)**. See [LICENSE](LICENSE).
