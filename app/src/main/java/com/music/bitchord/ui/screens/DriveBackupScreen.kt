@@ -30,6 +30,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
@@ -46,6 +47,15 @@ import com.music.bitchord.ui.components.IosSwitch
 import com.music.bitchord.ui.icons.SfIcons
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
+
+private fun driveConnectionError(context: Context, error: Exception): String {
+    val message = error.message
+    return if (message?.contains("UNREGISTERED_ON_API_CONSOLE", ignoreCase = true) == true) {
+        context.getString(R.string.drive_connect_unregistered)
+    } else {
+        message ?: context.getString(R.string.unknown_error)
+    }
+}
 
 /**
  * Settings → Backup and Restore's way in: one row, with how often it syncs on the
@@ -93,6 +103,7 @@ fun DriveBackupScreen(
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
+    val uriHandler = LocalUriHandler.current
     val scope = rememberCoroutineScope()
     val settings by DriveBackup.settings.collectAsStateWithLifecycle()
     val progress by DriveBackup.progress.collectAsStateWithLifecycle()
@@ -131,10 +142,10 @@ fun DriveBackupScreen(
                 throw e
             } catch (e: ApiException) {
                 if (e.statusCode != CommonStatusCodes.CANCELED) {
-                    connectError = e.message ?: context.getString(R.string.unknown_error)
+                    connectError = driveConnectionError(context, e)
                 }
             } catch (e: Exception) {
-                connectError = e.message ?: context.getString(R.string.unknown_error)
+                connectError = driveConnectionError(context, e)
             }
         }
     }
@@ -156,7 +167,7 @@ fun DriveBackupScreen(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                connectError = e.message ?: context.getString(R.string.unknown_error)
+                connectError = driveConnectionError(context, e)
             }
         }
     }
@@ -260,6 +271,12 @@ fun DriveBackupScreen(
                     onClick = onConfirmDisconnect,
                 )
             }
+            RowDivider()
+            SettingsRow(
+                icon = SfIcons.Lock,
+                title = stringResource(R.string.drive_privacy_policy),
+                onClick = { uriHandler.openUri("https://github.com/ILostXD/BitChord_Plus/blob/main/PRIVACY.md") },
+            )
         }
 
         // ---- This phone -----------------------------------------------------

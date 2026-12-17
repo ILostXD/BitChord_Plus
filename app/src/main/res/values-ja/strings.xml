@@ -1511,6 +1511,8 @@
     <string name="drive_restore_failed">復元に失敗しました: %1$s</string>
     <string name="drive_account_header">Google アカウント</string>
     <string name="drive_connect_failed">接続できませんでした: %1$s</string>
+    <string name="drive_connect_unregistered">Drive に接続するには、Google がこのバージョンの BitChord+ を認識する必要があります。Google Cloud での登録が完了してから、もう一度お試しください。</string>
+    <string name="drive_privacy_policy">プライバシーポリシー</string>
     <string name="drive_connect">Google ドライブを接続</string>
     <string name="drive_connect_subtitle">バックアップ先にするこのスマートフォンのアカウントを選択</string>
     <string name="drive_sign_in_again_subtitle">Google ドライブへのアクセスが削除されました。バックアップを続けるには再度ログインしてください。</string>

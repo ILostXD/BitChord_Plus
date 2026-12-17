@@ -1386,6 +1386,8 @@
     <string name="drive_restore_failed">복원 실패: %1$s</string>
     <string name="drive_account_header">Google 계정</string>
     <string name="drive_connect_failed">연결할 수 없음: %1$s</string>
+    <string name="drive_connect_unregistered">Drive를 연결하려면 Google에서 이 BitChord+ 버전을 인식해야 합니다. Google Cloud 등록이 완료된 후 다시 시도하세요.</string>
+    <string name="drive_privacy_policy">개인정보 처리방침</string>
     <string name="drive_connect">Google 드라이브 연결</string>
     <string name="drive_connect_subtitle">백업에 사용할 계정을 선택하세요</string>
     <string name="drive_sign_in_again_subtitle">Google 드라이브 액세스 권한이 삭제되었습니다. 계속 백업하려면 다시 로그인하세요.</string>

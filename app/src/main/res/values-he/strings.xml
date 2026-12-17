@@ -1539,6 +1539,8 @@
     <string name="drive_restore_failed">השחזור נכשל: %1$s</string>
     <string name="drive_account_header">חשבון Google</string>
     <string name="drive_connect_failed">לא ניתן להתחבר: %1$s</string>
+    <string name="drive_connect_unregistered">לפני חיבור Drive, Google צריכה לזהות את הגרסה הזו של BitChord+. יש לנסות שוב לאחר השלמת הרישום ב-Google Cloud.</string>
+    <string name="drive_privacy_policy">מדיניות הפרטיות</string>
     <string name="drive_connect">חיבור Google Drive</string>
     <string name="drive_connect_subtitle">בחירת חשבון בטלפון זה לגיבוי</string>
     <string name="drive_sign_in_again_subtitle">הגישה ל-Google Drive הוסרה. יש להתחבר מחדש כדי להמשיך לגבות.</string>

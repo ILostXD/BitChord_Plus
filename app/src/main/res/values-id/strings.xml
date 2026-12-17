@@ -1510,6 +1510,8 @@
     <string name="drive_restore_failed">Pemulihan gagal: %1$s</string>
     <string name="drive_account_header">Akun Google</string>
     <string name="drive_connect_failed">Tidak dapat terhubung: %1$s</string>
+    <string name="drive_connect_unregistered">Google perlu mengenali versi BitChord+ ini sebelum Anda dapat menghubungkan Drive. Coba lagi setelah pendaftaran di Google Cloud selesai.</string>
+    <string name="drive_privacy_policy">Kebijakan privasi</string>
     <string name="drive_connect">Hubungkan Google Drive</string>
     <string name="drive_connect_subtitle">Pilih akun di ponsel ini untuk pencadangan</string>
     <string name="drive_sign_in_again_subtitle">Akses Google Drive telah dihapus. Masuk lagi untuk terus mencadangkan.</string>

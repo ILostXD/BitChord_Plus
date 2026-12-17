@@ -1568,6 +1568,8 @@
     <string name="drive_restore_failed">Не удалось восстановить: %1$s</string>
     <string name="drive_account_header">Аккаунт Google</string>
     <string name="drive_connect_failed">Не удалось подключиться: %1$s</string>
+    <string name="drive_connect_unregistered">Для подключения Диска Google должен распознать эту версию BitChord+. Повторите попытку после завершения регистрации в Google Cloud.</string>
+    <string name="drive_privacy_policy">Политика конфиденциальности</string>
     <string name="drive_connect">Подключить Google Диск</string>
     <string name="drive_connect_subtitle">Выберите аккаунт на этом телефоне для резервного копирования</string>
     <string name="drive_sign_in_again_subtitle">Доступ к Google Диску отозван. Войдите снова, чтобы продолжить резервное копирование.</string>

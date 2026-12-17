@@ -1302,6 +1302,8 @@
     <string name="drive_restore_failed">بازیابی ناموفق بود: %1$s</string>
     <string name="drive_account_header">حساب گوگل</string>
     <string name="drive_connect_failed">اتصال برقرار نشد: %1$s</string>
+    <string name="drive_connect_unregistered">پیش از اتصال به Drive، گوگل باید این نسخه از BitChord+ را شناسایی کند. پس از تکمیل ثبت‌نام آن در Google Cloud، دوباره تلاش کنید.</string>
+    <string name="drive_privacy_policy">سیاست حریم خصوصی</string>
     <string name="drive_connect">اتصال به گوگل درایو</string>
     <string name="drive_connect_subtitle">حسابی را روی این گوشی برای پشتیبان‌گیری انتخاب کنید</string>
     <string name="drive_sign_in_again_subtitle">دسترسی گوگل درایو برداشته شده است. برای ادامهٔ پشتیبان‌گیری دوباره وارد شوید.</string>

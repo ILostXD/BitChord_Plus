@@ -42,10 +42,10 @@ buildscript {
  * release tag's alone.
  */
 // BitChord+ numbers its releases <upstream major.minor>.<n>, counting on across upstream hotfixes.
-extra["bitchordVersionCode"] = 4501
-extra["bitchordVersionName"] = "1.11.1"
+extra["bitchordVersionCode"] = 4502
+extra["bitchordVersionName"] = "1.11.2"
 // The BitChord release this build has merged. AppUpdateChecker compares it with the newest upstream release.
-extra["bitchordUpstreamVersion"] = "1.11"
+extra["bitchordUpstreamVersion"] = "1.11.1"
 
 /*
  * Bump this by hand before cutting each sideloaded test build ("beta2",
@@ -71,10 +71,10 @@ extra["bitchordBetaSuffix"] = ""
 plugins {
     id("com.android.application") version "8.10.1" apply false
     id("com.android.library") version "8.10.1" apply false
-    id("org.jetbrains.kotlin.android") version "2.3.20" apply false
-    id("org.jetbrains.kotlin.multiplatform") version "2.3.20" apply false
-    id("org.jetbrains.kotlin.jvm") version "2.3.20" apply false
-    id("org.jetbrains.kotlin.plugin.compose") version "2.3.20" apply false
-    id("org.jetbrains.kotlin.plugin.serialization") version "2.3.20" apply false
+    id("org.jetbrains.kotlin.android") version "2.4.21" apply false
+    id("org.jetbrains.kotlin.multiplatform") version "2.4.21" apply false
+    id("org.jetbrains.kotlin.jvm") version "2.4.21" apply false
+    id("org.jetbrains.kotlin.plugin.compose") version "2.4.21" apply false
+    id("org.jetbrains.kotlin.plugin.serialization") version "2.4.21" apply false
     id("org.jetbrains.compose") version "1.10.3" apply false
 }

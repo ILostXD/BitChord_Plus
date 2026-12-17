@@ -12,7 +12,7 @@
 <br/>
 
 [![Latest release](https://img.shields.io/github/v/release/ILostXD/BitChord_Plus?style=for-the-badge&labelColor=0d1117&color=fa233b)](https://github.com/ILostXD/BitChord_Plus/releases)
-[![Based on BitChord](https://img.shields.io/badge/based_on-BitChord_v1.11-fa233b?style=for-the-badge&labelColor=0d1117)](https://github.com/kushagrasinghx/BitChord/releases/tag/v1.11)
+[![Based on BitChord](https://img.shields.io/badge/based_on-BitChord_v1.11.1-fa233b?style=for-the-badge&labelColor=0d1117)](https://github.com/kushagrasinghx/BitChord/releases/tag/v1.11.1)
 [![License](https://img.shields.io/github/license/ILostXD/BitChord_Plus?style=for-the-badge&labelColor=0d1117)](LICENSE)
 [![Downloads](https://img.shields.io/github/downloads/ILostXD/BitChord_Plus/total?style=for-the-badge&labelColor=0d1117)](https://github.com/ILostXD/BitChord_Plus/releases)
 
@@ -33,7 +33,7 @@
 
 <h1><a id="whats-new"></a>What's new in BitChord+</h1>
 
-BitChord+ 1.11.1 brings in [BitChord 1.11](https://github.com/kushagrasinghx/BitChord/releases/tag/v1.11), including on-device karaoke, a customizable Home with Speed Dial, the rebuilt Android Auto experience, and BitChord Connect for PC playback handoff. The Upcoming shelf can now be moved or hidden in the Home editor.
+BitChord+ 1.11.2 brings in [BitChord 1.11.1](https://github.com/kushagrasinghx/BitChord/releases/tag/v1.11.1), including on-device karaoke, a customizable Home with Speed Dial, the rebuilt Android Auto experience, and BitChord Connect for PC playback handoff. The Upcoming shelf can now be moved or hidden in the Home editor.
 
 BitChord+ also brings your own music server into the app.
 
@@ -192,6 +192,8 @@ BitChord+ is an independent, community-driven third-party audio player and clien
 * **Your server, your files:** the companion downloads only what you ask it to, into your own library. You are responsible for making sure that is allowed where you live.
 * **Fair use:** this software is made for personal, educational and fair-use purposes. You are responsible for using it in line with your local copyright laws and YouTube's Terms of Service.
 * **Copyleft:** BitChord+ is free software under the GPLv3, like BitChord. Any distribution must come with the Corresponding Source under the same license.
+
+[Google Drive backup privacy policy](PRIVACY.md)
 
 ## License
 

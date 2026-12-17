@@ -1534,6 +1534,8 @@
     <string name="drive_restore_failed">बहाली विफल: %1$s</string>
     <string name="drive_account_header">Google खाता</string>
     <string name="drive_connect_failed">कनेक्ट नहीं हो सका: %1$s</string>
+    <string name="drive_connect_unregistered">Drive को कनेक्ट करने से पहले Google को BitChord+ के इस संस्करण को पहचानना होगा। Google Cloud में पंजीकरण पूरा होने के बाद फिर से कोशिश करें।</string>
+    <string name="drive_privacy_policy">गोपनीयता नीति</string>
     <string name="drive_connect">Google Drive कनेक्ट करें</string>
     <string name="drive_connect_subtitle">बैकअप के लिए इस फ़ोन का कोई खाता चुनें</string>
     <string name="drive_sign_in_again_subtitle">Google Drive की पहुँच हटा दी गई। बैकअप जारी रखने के लिए फिर से साइन इन करें।</string>

@@ -1539,6 +1539,8 @@
     <string name="drive_restore_failed">Falha na restauração: %1$s</string>
     <string name="drive_account_header">Conta do Google</string>
     <string name="drive_connect_failed">Não foi possível conectar: %1$s</string>
+    <string name="drive_connect_unregistered">O Google precisa reconhecer esta versão do BitChord+ antes de conectar o Drive. Tente novamente quando o registro no Google Cloud for concluído.</string>
+    <string name="drive_privacy_policy">Política de privacidade</string>
     <string name="drive_connect">Conectar Google Drive</string>
     <string name="drive_connect_subtitle">Escolha uma conta deste telefone para o backup</string>
     <string name="drive_sign_in_again_subtitle">O acesso ao Google Drive foi removido. Entre novamente para continuar fazendo backup.</string>

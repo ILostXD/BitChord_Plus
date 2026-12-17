@@ -1576,6 +1576,8 @@
     <string name="drive_restore_failed">Przywracanie nie powiodło się: %1$s</string>
     <string name="drive_account_header">Konto Google</string>
     <string name="drive_connect_failed">Nie można połączyć: %1$s</string>
+    <string name="drive_connect_unregistered">Google musi rozpoznać tę wersję BitChord+, zanim będzie można połączyć Dysk Google. Spróbuj ponownie po zakończeniu rejestracji w Google Cloud.</string>
+    <string name="drive_privacy_policy">Polityka prywatności</string>
     <string name="drive_connect">Połącz Dysk Google</string>
     <string name="drive_connect_subtitle">Wybierz konto na tym telefonie do kopii zapasowej</string>
     <string name="drive_sign_in_again_subtitle">Dostęp do Dysku Google został cofnięty. Zaloguj się ponownie, aby dalej tworzyć kopie.</string>

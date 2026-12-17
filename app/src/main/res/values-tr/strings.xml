@@ -1491,6 +1491,8 @@
     <string name="drive_restore_failed">Geri yükleme başarısız: %1$s</string>
     <string name="drive_account_header">Google hesabı</string>
     <string name="drive_connect_failed">Bağlanılamadı: %1$s</string>
+    <string name="drive_connect_unregistered">Drive bağlanmadan önce Google bu BitChord+ sürümünü tanımalıdır. Google Cloud kaydı tamamlandıktan sonra tekrar deneyin.</string>
+    <string name="drive_privacy_policy">Gizlilik politikası</string>
     <string name="drive_connect">Google Drive\'ı bağla</string>
     <string name="drive_connect_subtitle">Yedekleme için bu telefondaki bir hesabı seçin</string>
     <string name="drive_sign_in_again_subtitle">Google Drive erişimi kaldırıldı. Yedeklemeye devam etmek için tekrar oturum açın.</string>

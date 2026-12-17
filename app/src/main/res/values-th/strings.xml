@@ -1516,6 +1516,8 @@
     <string name="drive_restore_failed">กู้คืนไม่สำเร็จ: %1$s</string>
     <string name="drive_account_header">บัญชี Google</string>
     <string name="drive_connect_failed">เชื่อมต่อไม่ได้: %1$s</string>
+    <string name="drive_connect_unregistered">Google ต้องรู้จัก BitChord+ เวอร์ชันนี้ก่อนที่คุณจะเชื่อมต่อ Drive ได้ โปรดลองอีกครั้งหลังจากลงทะเบียนใน Google Cloud เสร็จแล้ว</string>
+    <string name="drive_privacy_policy">นโยบายความเป็นส่วนตัว</string>
     <string name="drive_connect">เชื่อมต่อ Google ไดรฟ์</string>
     <string name="drive_connect_subtitle">เลือกบัญชีในโทรศัพท์นี้เพื่อสำรองข้อมูล</string>
     <string name="drive_sign_in_again_subtitle">สิทธิ์เข้าถึง Google ไดรฟ์ถูกนำออกแล้ว ลงชื่อเข้าใช้อีกครั้งเพื่อสำรองข้อมูลต่อ</string>

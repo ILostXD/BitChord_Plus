@@ -1405,6 +1405,8 @@
     <string name="drive_restore_failed">Återställningen misslyckades: %1$s</string>
     <string name="drive_account_header">Google-konto</string>
     <string name="drive_connect_failed">Det gick inte att ansluta: %1$s</string>
+    <string name="drive_connect_unregistered">Google måste känna igen den här versionen av BitChord+ innan du kan ansluta Drive. Försök igen när registreringen i Google Cloud är klar.</string>
+    <string name="drive_privacy_policy">Integritetspolicy</string>
     <string name="drive_connect">Anslut Google Drive</string>
     <string name="drive_connect_subtitle">Välj ett konto på den här telefonen att säkerhetskopiera till</string>
     <string name="drive_sign_in_again_subtitle">Åtkomsten till Google Drive togs bort. Logga in igen för att fortsätta säkerhetskopiera.</string>

@@ -1510,6 +1510,8 @@
     <string name="drive_restore_failed">還原失敗：%1$s</string>
     <string name="drive_account_header">Google 帳戶</string>
     <string name="drive_connect_failed">無法連線：%1$s</string>
+    <string name="drive_connect_unregistered">Google 必須辨識此 BitChord+ 版本，才能連線至 Drive。請在 Google Cloud 註冊完成後再試一次。</string>
+    <string name="drive_privacy_policy">私隱政策</string>
     <string name="drive_connect">連結 Google 雲端硬碟</string>
     <string name="drive_connect_subtitle">選擇這支手機上的帳戶來備份</string>
     <string name="drive_sign_in_again_subtitle">Google 雲端硬碟的存取權已遭移除。請重新登入以繼續備份。</string>

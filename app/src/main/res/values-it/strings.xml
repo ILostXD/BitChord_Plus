@@ -1473,6 +1473,8 @@
     <string name="drive_restore_failed">Ripristino non riuscito: %1$s</string>
     <string name="drive_account_header">Account Google</string>
     <string name="drive_connect_failed">Impossibile connettersi: %1$s</string>
+    <string name="drive_connect_unregistered">Google deve riconoscere questa versione di BitChord+ prima che tu possa connettere Drive. Riprova dopo il completamento della registrazione in Google Cloud.</string>
+    <string name="drive_privacy_policy">Informativa sulla privacy</string>
     <string name="drive_connect">Collega Google Drive</string>
     <string name="drive_connect_subtitle">Scegli un account di questo telefono per il backup</string>
     <string name="drive_sign_in_again_subtitle">L\'accesso a Google Drive è stato rimosso. Accedi di nuovo per continuare i backup.</string>

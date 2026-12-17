@@ -1510,6 +1510,8 @@
     <string name="drive_restore_failed">恢复失败：%1$s</string>
     <string name="drive_account_header">Google 账号</string>
     <string name="drive_connect_failed">无法连接：%1$s</string>
+    <string name="drive_connect_unregistered">Google 必须识别此 BitChord+ 版本，才能连接 Drive。请在 Google Cloud 注册完成后重试。</string>
+    <string name="drive_privacy_policy">隐私政策</string>
     <string name="drive_connect">连接 Google 云端硬盘</string>
     <string name="drive_connect_subtitle">选择此手机上的一个账号用于备份</string>
     <string name="drive_sign_in_again_subtitle">Google 云端硬盘的访问权限已被移除。请重新登录以继续备份。</string>

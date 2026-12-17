@@ -1534,6 +1534,8 @@
     <string name="drive_restore_failed">Wiederherstellung fehlgeschlagen: %1$s</string>
     <string name="drive_account_header">Google-Konto</string>
     <string name="drive_connect_failed">Verbindung fehlgeschlagen: %1$s</string>
+    <string name="drive_connect_unregistered">Google muss diese BitChord+-Version registrieren, bevor du Google Drive verbinden kannst. Versuche es erneut, sobald die Registrierung in Google Cloud abgeschlossen ist.</string>
+    <string name="drive_privacy_policy">Datenschutzerklärung</string>
     <string name="drive_connect">Google Drive verbinden</string>
     <string name="drive_connect_subtitle">Wähle ein Konto auf diesem Telefon für die Sicherung</string>
     <string name="drive_sign_in_again_subtitle">Der Zugriff auf Google Drive wurde entfernt. Melde dich erneut an, um weiter zu sichern.</string>

@@ -1424,6 +1424,8 @@
     <string name="drive_restore_failed">Restore failed: %1$s</string>
     <string name="drive_account_header">Google account</string>
     <string name="drive_connect_failed">Couldn\'t connect: %1$s</string>
+    <string name="drive_connect_unregistered">Google needs to recognize this BitChord+ build before you can connect Drive. Please try again once its Google Cloud registration is complete.</string>
+    <string name="drive_privacy_policy">Privacy policy</string>
     <string name="drive_connect">Connect Google Drive</string>
     <string name="drive_connect_subtitle">Choose an account on this phone to back up to</string>
     <string name="drive_sign_in_again_subtitle">Google Drive access was removed. Sign in again to keep backing up.</string>

@@ -1450,6 +1450,8 @@
     <string name="drive_restore_failed">Khôi phục thất bại: %1$s</string>
     <string name="drive_account_header">Tài khoản Google</string>
     <string name="drive_connect_failed">Không thể kết nối: %1$s</string>
+    <string name="drive_connect_unregistered">Google cần nhận diện phiên bản BitChord+ này trước khi bạn có thể kết nối Drive. Hãy thử lại sau khi hoàn tất đăng ký trên Google Cloud.</string>
+    <string name="drive_privacy_policy">Chính sách quyền riêng tư</string>
     <string name="drive_connect">Kết nối Google Drive</string>
     <string name="drive_connect_subtitle">Chọn một tài khoản trên điện thoại này để sao lưu</string>
     <string name="drive_sign_in_again_subtitle">Quyền truy cập Google Drive đã bị gỡ. Hãy đăng nhập lại để tiếp tục sao lưu.</string>
