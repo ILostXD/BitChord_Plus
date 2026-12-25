@@ -33,7 +33,7 @@ import java.security.MessageDigest
  * BitChord ships as a sideloaded APK off GitHub Releases rather than through
  * a store, so there's nothing to push an update notice on its own — this
  * polls the releases once per launch and compares them against the running
- * build. It installs updates from [PLUS_REPO] and checks [UPSTREAM_REPOS] for
+ * build. It installs updates from [PLUS_REPO] and checks [UPSTREAM_REPO] for
  * the newest original BitChord version. The phone app goes by the latest release's tag; the TV app,
  * which not every release ships, goes by the newest TV APK (see [findTvUpdate]).
  *
@@ -78,14 +78,8 @@ object AppUpdateChecker {
     @Volatile
     private var activeCall: Call? = null
 
-    /**
-     * Where releases are published. The repo is moving to the TeamBitChord
-     * organization, from v1.12 on; until the move, the new repo doesn't exist
-     * and answers 404, and the old one still has the releases. GitHub sends a
-     * transferred repo's old address on to its new one, so after the move both
-     * may answer with the same releases. Either way the newest version wins.
-     */
-    private val UPSTREAM_REPOS = listOf("TeamBitChord/BitChord", "kushagrasinghx/BitChord")
+    /** The original BitChord, whose newest version "in sync" is measured against. */
+    private const val UPSTREAM_REPO = "TeamBitChord/BitChord"
 
     private const val PLUS_REPO = "ILostXD/BitChord_Plus"
 
@@ -133,10 +127,8 @@ object AppUpdateChecker {
 
     suspend fun check() = withContext(Dispatchers.IO) {
         val prefix = BuildConfig.UPDATE_APK_PREFIX
-        // Only the version is read from the original project, across both its
-        // old and new repositories. The installable update comes from Plus.
-        newest(UPSTREAM_REPOS.map { repo -> candidateFrom(repo, false, emptyList(), prefix) })
-            ?.let { _upstreamLatest.value = it.version }
+        // Only the version is read from the original project. The installable update comes from Plus.
+        candidateFrom(UPSTREAM_REPO, false, emptyList(), prefix)?.let { _upstreamLatest.value = it.version }
         runCatching {
             val abis = Build.SUPPORTED_ABIS.toList()
             val isTv = prefix == TV_APK_PREFIX
@@ -159,9 +151,9 @@ object AppUpdateChecker {
     }
 
     /**
-     * What one repo offers this app: its latest release, or for the TV app its
-     * newest TV APK. Null when the repo doesn't exist (yet), can't be reached,
-     * or has nothing for this app, so one repo's failure never hides the other.
+     * What the repo offers this app: its latest release, or for the TV app its
+     * newest TV APK. Null when the repo can't be reached or has nothing for
+     * this app.
      */
     private fun candidateFrom(repo: String, isTv: Boolean, abis: List<String>, prefix: String): Candidate? =
         runCatching {
@@ -180,20 +172,6 @@ object AppUpdateChecker {
                 Candidate(release, tag.removePrefix("v"), selectUpdateApk(release, abis, prefix))
             }
         }.getOrNull()
-
-    /**
-     * The highest version among the repos' candidates. On a tie the earlier
-     * repo's wins, which is the new one: the same release seen through the old
-     * repo's redirect is no different, and the new repo's links stay current.
-     */
-    internal fun newest(candidates: List<Candidate?>): Candidate? {
-        var best: Candidate? = null
-        for (candidate in candidates) {
-            if (candidate == null) continue
-            if (best == null || isNewer(candidate.version, best.version)) best = candidate
-        }
-        return best
-    }
 
     /**
      * A release only carries the TV app when the TV app changed, so the latest
