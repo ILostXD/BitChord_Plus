@@ -3218,6 +3218,7 @@ internal fun rememberPagePalette(
         keyColors = artistKeys ?: albumInfo?.keyColors()?.takeIf { style == CollectionBackground.APPLE },
         // Blurred pages keep the blur; a cover Apple calls light is only spared the darkening.
         keepLight = style == CollectionBackground.BLUR && albumInfo?.keyColors()?.isBright == true,
+        overBlur = style == CollectionBackground.BLUR,
         collection = page?.type == BrowseType.ARTIST || (release && style != CollectionBackground.CLASSIC),
         release = release,
         artist = page?.type == BrowseType.ARTIST,

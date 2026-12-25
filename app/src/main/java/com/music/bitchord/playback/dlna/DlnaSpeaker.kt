@@ -529,7 +529,10 @@ internal class DlnaSpeaker(
     private fun onRendererFinished() {
         val player = localPlayer() ?: return
         val index = player.nextMediaItemIndex
-        if (index != C.INDEX_UNSET) {
+        if (index == player.currentMediaItemIndex) {
+            // Repeat one (or all, of one track): seeking to the same row is no transition, so load it here.
+            load(player.currentMediaItem, 0L, play = true)
+        } else if (index != C.INDEX_UNSET) {
             wantsPlay = true
             player.seekTo(index, 0L) // its transition loads the track here
         } else {

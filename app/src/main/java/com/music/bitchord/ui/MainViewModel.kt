@@ -1799,11 +1799,13 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         if (runCatching { ServerLibrary.trackIdOn(server.id, song) }.getOrNull() != null) return false
         val album = song.albumName?.takeIf { it.isNotBlank() }
         if (mode == com.music.bitchord.data.settings.ServerAutoDownload.ALBUM && album != null) {
-            downloadToServer("album:${song.artist}:$album", song.artist, album, onFinished = onFinished)
+            // Filed under the album's artist, not this song's credits (features would search the wrong name).
+            val albumArtist = com.music.bitchord.data.sources.GlazeCompanion.albumArtist(song.albumId)
+            downloadToServer("album:${song.artist}:$album", albumArtist ?: song.artist, album, onFinished = onFinished)
         } else {
             downloadToServer(
                 "song:${song.videoId}", song.artist, song.title, kind = "track", album = album,
-                durationSec = (song.durationMillis() / 1000).toInt(), onFinished = onFinished,
+                durationSec = (song.durationMillis() / 1000).toInt(), albumId = song.albumId, onFinished = onFinished,
             )
         }
         return true

@@ -279,10 +279,12 @@ class SubsonicSource(
     suspend fun findAlbum(title: String, artist: String): Entry? {
         val hits = (request("search3", "query" to title, "songCount" to "0", "artistCount" to "0", "albumCount" to "20")
             ["searchResult3"] as? JsonObject)?.array("album").orEmpty().mapNotNull { (it as? JsonObject)?.toAlbum() }
-        matchIn(hits.map { Triple(it.id, it.title, it.subtitle) }, title, artist)?.let { id -> return hits.firstOrNull { it.id == id } }
+        matchIn(hits.map { Triple(it.id, it.title, it.subtitle) }, title, artist, sameArtistOnly = true)
+            ?.let { id -> return hits.firstOrNull { it.id == id } }
         // A title search can't find "?" (a search drops symbols): look through the artist's albums instead.
         if (title.any { it.isLetterOrDigit() }) return null
         val albums = findArtist(artist.split(",", "&", " feat").first().trim())?.let { artist(it.id).albums }.orEmpty()
+        // Already this artist's own albums.
         val id = matchIn(albums.map { Triple(it.id, it.title, it.subtitle) }, title, artist) ?: return null
         return albums.firstOrNull { it.id == id }
     }
@@ -396,12 +398,19 @@ class SubsonicSource(
         }
 
         /** The id among [hits] (id, title, artist) that is [title] by [artist]; see [match]. */
-        internal fun matchIn(hits: List<Triple<String, String, String>>, title: String, artist: String): String? {
+        internal fun matchIn(
+            hits: List<Triple<String, String, String>>,
+            title: String,
+            artist: String,
+            /** Albums: many artists have a "Greatest Hits", so another artist's is not a copy. */
+            sameArtistOnly: Boolean = false,
+        ): String? {
             fun norm(s: String) = s.lowercase(Locale.ROOT).replace(Regex("""\s*[(\[][^)\]]*[)\]]"""), "").trim()
             val lead = norm(artist).split(",", "&", " feat").first().trim()
             fun pick(same: (String) -> Boolean): Triple<String, String, String>? {
                 val sameTitle = hits.filter { same(it.second) }
-                return sameTitle.firstOrNull { lead.isNotEmpty() && norm(it.third).contains(lead) } ?: sameTitle.firstOrNull()
+                return sameTitle.firstOrNull { lead.isNotEmpty() && norm(it.third).contains(lead) }
+                    ?: sameTitle.firstOrNull().takeUnless { sameArtistOnly && lead.isNotEmpty() }
             }
             // The exact title first, so "Song (Remix)" never stands in for "Song" when both are there.
             return (pick { it.trim().equals(title.trim(), ignoreCase = true) } ?: pick { norm(it) == norm(title) })

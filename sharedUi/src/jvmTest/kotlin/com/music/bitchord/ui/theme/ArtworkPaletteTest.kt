@@ -49,4 +49,13 @@ class ArtworkPaletteTest {
         assertFalse(ArtworkKeyColors(Color(0xFF585858), Color.White).isBright)
     }
 
+    /** A bright cover with a dark subject keeps white ink; its blur is not light all over. */
+    @Test
+    fun aDarkAreaInABrightCoverShowsAsADarkPatch() {
+        val pale = IntArray(64) { 0xC8C8C8 }
+        val withSubject = IntArray(64) { if (it % 8 < 2 && it / 8 < 2) 0x302018 else 0xFFFFFF }
+        assertTrue(darkestPatchLuminance(pale, 8, 8) > 0.5f)
+        assertTrue(darkestPatchLuminance(withSubject, 8, 8) < 0.05f)
+    }
+
 }

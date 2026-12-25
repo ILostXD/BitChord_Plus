@@ -2141,8 +2141,9 @@ fun NowPlayingScreen(
         collection = true,
         release = true,
         keepLight = PlayerPlatform.host.rememberCoverKeyColors(song)?.isBright == true,
+        overBlur = true,
     )
-    // The standard artwork player leaves a light cover's backdrop undarkened, with dark controls.
+    // The standard artwork player leaves a light-all-over cover's backdrop undarkened, with dark controls.
     // Video, edge-to-edge artwork and Canvas keep their own chrome.
     val lightArtworkPlayer = !landscape && !heroMode && !videoMode && canvas == null &&
         playerTheme != PlayerTheme.LEGACY &&

@@ -21,19 +21,21 @@ object NavidromeListening {
     /** The server your listening belongs to: the one with the companion, else the first. */
     private fun main(): SourceConfig? = GlazeCompanion.server() ?: ServerLibrary.servers().firstOrNull()
 
-    /** Song → (server config id, track id) on the server, or null when it hasn't got it. */
-    private val copies = java.util.concurrent.ConcurrentHashMap<String, Pair<String, String>?>()
+    /** Song → (server config id, track id) on the server, or [MISSING] when it hasn't got it. */
+    private val copies = java.util.concurrent.ConcurrentHashMap<String, Pair<String, String>>()
+    // The map refuses null, so "looked and not there" needs a value of its own.
+    private val MISSING = "" to ""
 
     /** Where [song] is on your server: itself for a server track, else the server's copy of it. */
     suspend fun serverCopy(song: Song): Pair<String, String>? {
         // A source track belongs to its own source: a server's, or a module's (which has no plays to count).
         SourceRegistry.parseTrackKey(song.videoId)?.let { return it.takeIf { ServerLibrary.source(it.first) != null } }
         if (song.localUri != null) return null
-        if (copies.containsKey(song.videoId)) return copies[song.videoId]
+        copies[song.videoId]?.let { return it.takeUnless { copy -> copy == MISSING } }
         val config = main() ?: return null
         val id = runCatching { ServerLibrary.source(config.id)?.match(song.title, GlazeCompanion.cleanArtist(song.artist)) }
             .getOrElse { return null }
-        return id?.let { config.id to it }.also { copies[song.videoId] = it }
+        return id?.let { config.id to it }.also { copies[song.videoId] = it ?: MISSING }
     }
 
     /** Whether Navidrome passes [song]'s play on to Last.fm and ListenBrainz, so the app shouldn't. */

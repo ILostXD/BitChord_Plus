@@ -43,5 +43,6 @@ class SubsonicSourceTest {
         assertEquals("3", SubsonicSource.matchIn(hits, "SICKO MODE", "Travis Scott & Drake"))
         assertEquals("2", SubsonicSource.matchIn(hits.take(2), "Sicko Mode", "Nobody"))
         assertEquals(null, SubsonicSource.matchIn(hits, "Butterfly Effect", "Travis Scott"))
+        assertEquals(null, SubsonicSource.matchIn(hits.take(2), "Sicko Mode", "Nobody", sameArtistOnly = true))
     }
 }

@@ -109,6 +109,8 @@ fun rememberArtworkPalette(
     artist: Boolean = false,
     /** Apple calls this cover light: a release page is not darkened for it. */
     keepLight: Boolean = false,
+    /** The text sits on the cover's blur, so black ink needs that blur light all over. */
+    overBlur: Boolean = false,
 ): ArtworkPalette {
     val scheme = MaterialTheme.colorScheme
     val reduceAnimation by PlayerPlatform.host.settings.reduceAnimation.collectAsStateWithLifecycle()
@@ -121,7 +123,7 @@ fun rememberArtworkPalette(
     // front of a surface that could already be right.
     val knownUpFront = remember(imageUrl) { decoded != null }
 
-    val target = (if (collection) seed?.toCollectionPalette(release, artist, keepLight) else seed?.toPalette(dark)) ?: ArtworkPalette(
+    val target = (if (collection) seed?.toCollectionPalette(release, artist, keepLight, overBlur) else seed?.toPalette(dark)) ?: ArtworkPalette(
         background = scheme.background,
         wash = scheme.background,
         elevated = scheme.surfaceVariant,
@@ -219,6 +221,8 @@ private data class Seed(
     val vibrant: Color,
     val edge: Color,
     val topBandLuminance: Float,
+    /** See [darkestPatchLuminance]. */
+    val darkestPatch: Float = 0f,
 )
 
 private fun seedOf(bitmap: ImageBitmap): Seed? {
@@ -253,6 +257,11 @@ private fun seedOf(bitmap: ImageBitmap): Seed? {
         vibrant = Color(vibrant.rgb),
         edge = bitmap.bottomEdgeColor(),
         topBandLuminance = bitmap.topBandRelativeLuminance(),
+        darkestPatch = darkestPatchLuminance(
+            IntArray(bitmap.width * bitmap.height).also { bitmap.readPixels(it) },
+            bitmap.width,
+            bitmap.height,
+        ),
     )
 }
 
@@ -320,6 +329,32 @@ private fun ImageBitmap.topBandRelativeLuminance(): Float {
     return averageRelativeLuminance(pixels)
 }
 
+/**
+ * The luminance of the darkest area left once the cover is blurred: the darkest
+ * cell of a coarse grid, each cell averaged as a wide blur would.
+ */
+internal fun darkestPatchLuminance(pixels: IntArray, width: Int, height: Int): Float =
+    (0 until PATCH_GRID * PATCH_GRID).minOf { cell ->
+        val columns = (cell % PATCH_GRID) * width / PATCH_GRID until (cell % PATCH_GRID + 1) * width / PATCH_GRID
+        val rows = (cell / PATCH_GRID) * height / PATCH_GRID until (cell / PATCH_GRID + 1) * height / PATCH_GRID
+        var red = 0L
+        var green = 0L
+        var blue = 0L
+        for (y in rows) for (x in columns) {
+            val pixel = pixels[y * width + x]
+            red += (pixel shr 16) and 0xFF
+            green += (pixel shr 8) and 0xFF
+            blue += pixel and 0xFF
+        }
+        val count = (columns.count() * rows.count()).coerceAtLeast(1)
+        relativeLuminance(((red / count).toInt() shl 16) or ((green / count).toInt() shl 8) or (blue / count).toInt())
+    }
+
+private const val PATCH_GRID = 4
+
+/** A pale grey cover's darkest area measures about 0.23; one with a dark subject, under 0.07. */
+private const val MIN_PATCH_FOR_BLACK_INK = 0.15f
+
 /** WCAG relative luminance: average in linear light, never gamma-encoded RGB. */
 internal fun averageRelativeLuminance(pixels: IntArray): Float {
     if (pixels.isEmpty()) return 0f
@@ -354,10 +389,12 @@ private const val PLAYER_STATUS_SCRIM_MAX_ALPHA = 0.65f
  * near-white) base without boosting its saturation, so a dark sleeve gives a
  * dark page instead of a coloured one, and ink that is just white (or black).
  */
-private fun Seed.toCollectionPalette(release: Boolean, artist: Boolean, keepLight: Boolean): ArtworkPalette {
+private fun Seed.toCollectionPalette(release: Boolean, artist: Boolean, keepLight: Boolean, overBlur: Boolean): ArtworkPalette {
     val base = if (exact) dominant else family ?: average
     if (artist) return collectionPaletteOf(artistPageColor(base))
-    if (!release || keepLight || (if (exact) dominant else average).luminance() >= BRIGHT_COVER_LUMINANCE) {
+    // A dark face or jacket is still dark in the blur, however light the cover is as a whole.
+    val bright = keepLight || (if (exact) dominant else average).luminance() >= BRIGHT_COVER_LUMINANCE
+    if (!release || (bright && (!overBlur || darkestPatch >= MIN_PATCH_FOR_BLACK_INK))) {
         return collectionPaletteOf(base)
     }
     // Keep dark releases anchored in their artwork's hue while reserving the

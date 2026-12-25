@@ -2784,6 +2784,7 @@ private fun BitChordApp(
         collection = true,
         release = true,
         keepLight = playerSong?.let { PlayerPlatform.host.rememberCoverKeyColors(it) }?.isBright == true,
+        overBlur = true,
     )
     val playerMenuColor = playerMenuPalette.background
     val pageMenuColor = if (detail != null) detailPalette.background else MaterialTheme.colorScheme.background
