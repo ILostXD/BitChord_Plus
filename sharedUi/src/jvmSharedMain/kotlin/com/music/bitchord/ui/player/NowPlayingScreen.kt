@@ -124,6 +124,7 @@ import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.graphicsLayer
@@ -160,6 +161,7 @@ import com.music.bitchord.ui.theme.HideStatusBar
 import com.music.bitchord.ui.theme.rememberScreenOrientation
 import com.music.bitchord.ui.theme.StatusBarIcons
 import com.music.bitchord.ui.theme.stableStatusBarInsets
+import com.music.bitchord.ui.theme.rememberArtworkPalette
 import com.music.bitchord.ui.theme.rememberArtworkTopBandLuminance
 import com.music.bitchord.ui.theme.topBandScrimAlpha
 import com.music.bitchord.ui.LyricsProviderState
@@ -367,6 +369,7 @@ private fun PlayerMeshBackdrop(
     modifier: Modifier = Modifier,
     ambient: AutoMixAmbient,
     entry: QueueEntryIdentity?,
+    light: Boolean = false,
 ) {
     val seed = ambient.incoming?.mesh
     val snapKey = rememberAmbientSnapKey(ambient.snapKey(seed != null))
@@ -402,6 +405,7 @@ private fun PlayerMeshBackdrop(
             directSelection = ambient.direct,
             directStill = ambient.direct != null && !live,
             live = live && !reduceAnimationNow(),
+            light = light,
         )
     }
 }
@@ -1062,7 +1066,6 @@ fun NowPlayingScreen(
     // Media-player convention: the player always owns light status icons. The
     // top treatment below, rather than a window-flag flip per cover, provides
     // their contrast and stays visually stable through artwork transitions.
-    StatusBarIcons(dark = false)
     // Composed only while the player is, so closing it brings the bar back.
     // The layout below reads [stableStatusBarInsets] and keeps its place.
     val hideStatusBar by PlayerSettings.hideStatusBar.collectAsStateWithLifecycle()
@@ -2131,6 +2134,20 @@ fun NowPlayingScreen(
     // effect.
     val ambient = rememberAutoMixAmbient(coverEntry, remoteArt, artworkGate)
     val ambientBlurUrl = remoteArt ?: ambient.incoming?.resolvedUrl
+    // Apple says which covers are light; the palette's estimate reads pale greys as dark.
+    val coverPalette = rememberArtworkPalette(
+        remoteArt,
+        artPx = ART_PX,
+        collection = true,
+        release = true,
+        keepLight = PlayerPlatform.host.rememberCoverKeyColors(song)?.isBright == true,
+    )
+    // The standard artwork player leaves a light cover's backdrop undarkened, with dark controls.
+    // Video, edge-to-edge artwork and Canvas keep their own chrome.
+    val lightArtworkPlayer = !landscape && !heroMode && !videoMode && canvas == null &&
+        playerTheme != PlayerTheme.LEGACY &&
+        coverPalette.onBackground == Color.Black
+    val currentLight = rememberUpdatedState(lightArtworkPlayer)
     val blurSeed = ambient.incoming?.blur
     val blurSnapKey = rememberAmbientSnapKey(ambient.snapKey(blurSeed != null))
     val fullArtworkBlurImage = rememberFullArtworkBlurImage(
@@ -2165,6 +2182,7 @@ fun NowPlayingScreen(
                     currentFullArtworkBlurImage.value, backdropModifier,
                     currentBlurMix.value, currentBlurIsOutgoing.value,
                     immediate = directBlur.value,
+                    light = currentLight.value,
                 )
             }
         }
@@ -2400,13 +2418,20 @@ fun NowPlayingScreen(
     DisposableEffect(Unit) { onDispose { reportLiveCanvas(false) } }
     val frostOff by PlayerSettings.reduceDynamicBlur.collectAsStateWithLifecycle()
     val frost = if (frostOff) null else PlayerPlatform.host.rememberPlayerFrost()
+    val showBestPart by PlayerSettings.showBestPart.collectAsStateWithLifecycle()
+    val artworkGlass = if (!frostOff && showBestPart && canvas == null && !videoMode) {
+        PlayerPlatform.host.rememberArtworkGlass()
+    } else null
+    val artworkGlassSource = artworkGlass?.source() ?: Modifier
+    StatusBarIcons(dark = lightArtworkPlayer)
     FrostedPlayerFrame(
         modifier = modifier,
         // Off where a music video is the backdrop: it can go bright under the
         // controls. On over a Canvas: the controls only show with its dim and
         // glass deck up, so the glyphs blend into the blurred, darkened clip.
         // And off everywhere with "Disable blend effects".
-        chrome = !disableBlendEffects && !videoFullscreen,
+        chrome = !disableBlendEffects && !videoFullscreen && !lightArtworkPlayer,
+        ink = if (lightArtworkPlayer) Color.Black else Color.White,
         softened = !spotifyCanvasPresentation &&
             (playerTheme == PlayerTheme.DEFAULT || playerTheme == PlayerTheme.LEGACY),
         frost = frost,
@@ -2610,6 +2635,7 @@ fun NowPlayingScreen(
                                     PlayerMeshBackdrop(
                                         ambient = ambient,
                                         entry = coverEntry,
+                                        light = lightArtworkPlayer,
                                         trackKey = song.videoId,
                                         imageUrl = remoteArt,
                                         canvasFrame = { canvasFrame.takeIf { canvasOwnsAmbient } },
@@ -2663,6 +2689,7 @@ fun NowPlayingScreen(
                             },
                             onFrameCaptured = { if (landscapeThemedBackdrop && canvasOwnsAmbient) canvasFrame = it },
                             modifier = artworkModifier
+                                .then(artworkGlassSource)
                                 .then(
                                     if (dock != null) {
                                         Modifier.onGloballyPositioned { dockFrame.landscapeArt = it }
@@ -2811,10 +2838,7 @@ fun NowPlayingScreen(
                                     // Faded with the player rather than flown with
                                     // the sleeve: the cover in the bar has none.
                                     .graphicsLayer { alpha = if (panelOpen) 0f else dockFade() },
-                                bestPart = { BestPartPill(
-                                    song, position, playerHaze, onSeek,
-                                    overlayOpen = { overlayOpen.value },
-                                ) },
+                                bestPart = { BestPartPill(song, position, playerHaze, onSeek, artworkGlass = artworkGlass, pageColor = coverPalette.background, overlayOpen = { overlayOpen.value }) },
                             )
                         }
                     },
@@ -3071,6 +3095,7 @@ fun NowPlayingScreen(
                         PlayerMeshBackdrop(
                             ambient = ambient,
                             entry = coverEntry,
+                            light = lightArtworkPlayer,
                             trackKey = song.videoId,
                             imageUrl = remoteArt,
                             canvasFrame = { canvasFrame.takeIf { canvasOwnsAmbient } },
@@ -3283,7 +3308,7 @@ fun NowPlayingScreen(
                 val playerSubviewOpen = lyricsOpen || queueOpen || lyricsOffsetOpen ||
                     showAudioPipeline || showCast || showAudioOutput || showVideoQuality || showLyricsProviders ||
                     lyricsShare != null
-                val topGradientAlpha = if (playerSubviewOpen) {
+                val topGradientAlpha = if (lightArtworkPlayer) 0f else if (playerSubviewOpen) {
                     maxOf(artworkStatusScrimAlpha, SUBVIEW_STATUS_SCRIM_MIN_ALPHA)
                 } else {
                     artworkStatusScrimAlpha
@@ -4009,6 +4034,7 @@ fun NowPlayingScreen(
                                 // banner included — a source on the surrounding layout
                                 // only captured its mesh backdrop.
                                 .hazeSource(playerHaze)
+                                .then(artworkGlassSource)
                                 .graphicsLayer {
                                     // Hands its opacity to a full-bleed clip as the clip
                                     // takes over, and takes it straight back if there
@@ -4348,10 +4374,7 @@ fun NowPlayingScreen(
                                             }
                                         },
                                     // Under the stats, or in their place with them off.
-                                    bestPart = { BestPartPill(
-                                    song, position, playerHaze, onSeek,
-                                    overlayOpen = { overlayOpen.value },
-                                ) },
+                                    bestPart = { BestPartPill(song, position, playerHaze, onSeek, artworkGlass = artworkGlass, pageColor = coverPalette.background, overlayOpen = { overlayOpen.value }) },
                                 )
                             }
                         }
@@ -4509,7 +4532,7 @@ fun NowPlayingScreen(
                                             style = MaterialTheme.typography.titleLarge.copy(
                                                 fontSize = 20.sp,
                                             ),
-                                            color = Color.White,
+                                            color = LocalPlayerInk.current,
                                             enabled = scrolling,
                                             // Before the title, in the artist line's
                                             // colour.

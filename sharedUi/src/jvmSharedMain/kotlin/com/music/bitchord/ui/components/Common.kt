@@ -302,6 +302,7 @@ fun SongRow(
      * wash it stops being legible as a second line and starts disappearing.
      */
     subtitleColor: Color = MaterialTheme.colorScheme.onSurfaceVariant,
+    foregroundColor: Color = MaterialTheme.colorScheme.onBackground,
     /**
      * What the badge on an already-downloaded row is tinted, or null to leave
      * those rows unmarked.
@@ -347,6 +348,7 @@ fun SongRow(
             modifier = if (onSwipeToQueue != null) Modifier.background(rowBackground) else modifier,
             trackNumber = trackNumber,
             subtitleColor = subtitleColor,
+            foregroundColor = foregroundColor,
             downloadedTint = downloadedTint,
             isCurrent = isCurrent,
             isPlaying = isPlaying,
@@ -488,6 +490,7 @@ private fun SongRowContent(
     modifier: Modifier = Modifier,
     trackNumber: Int? = null,
     subtitleColor: Color = MaterialTheme.colorScheme.onSurfaceVariant,
+    foregroundColor: Color = MaterialTheme.colorScheme.onBackground,
     downloadedTint: Color? = MaterialTheme.colorScheme.primary,
     isCurrent: Boolean = false,
     isPlaying: Boolean = false,
@@ -498,7 +501,7 @@ private fun SongRowContent(
     trailing: (@Composable () -> Unit)? = null,
 ) {
     val titleColor by animateColorAsState(
-        targetValue = if (isCurrent && !searchPlayingStyle) activeTint else MaterialTheme.colorScheme.onBackground,
+        targetValue = if (isCurrent && !searchPlayingStyle) activeTint else foregroundColor,
         label = "song row title",
     )
     val activeBackground by animateColorAsState(

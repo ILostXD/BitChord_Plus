@@ -44,6 +44,8 @@ internal fun rememberAudioOutputName(accountName: String?): String {
     pcs.firstOrNull { it.active }?.name?.takeIf { it.isNotBlank() }?.let { return it }
     cast.connectedName?.takeIf { it.isNotBlank() }?.let { return it }
     if (watch.active) watch.name?.takeIf { it.isNotBlank() }?.let { return it }
+    val networkSpeakers by PlayerPlatform.host.networkSpeakers.collectAsStateWithLifecycle()
+    networkSpeakers.firstOrNull { it.active }?.let { return it.name }
     val outputs = rememberAudioOutputs()
     val active = outputs.firstOrNull { it.isActive }
         ?: return if (accountName.isNullOrBlank()) {

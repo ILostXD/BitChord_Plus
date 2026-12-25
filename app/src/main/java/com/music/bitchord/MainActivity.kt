@@ -1,5 +1,6 @@
 package com.music.bitchord
 
+import com.music.bitchord.ui.player.PlayerPlatform
 import android.Manifest
 import android.content.Context
 import android.content.Intent
@@ -293,6 +294,8 @@ import com.music.bitchord.ui.components.floatingtabbar.rememberFloatingTabBarScr
 import com.music.bitchord.ui.components.FrostedTopBar
 import com.music.bitchord.ui.components.LastfmLoginAlert
 import com.music.bitchord.ui.components.LocalAppBackdrop
+import com.music.bitchord.ui.components.LocalGlassPageColor
+import com.music.bitchord.ui.components.glassContentColor
 import com.music.bitchord.ui.components.LocalLiquidGlassEnabled
 import com.music.bitchord.ui.components.backdrop.backdrops.LayerBackdrop
 import com.music.bitchord.ui.components.backdrop.backdrops.layerBackdrop
@@ -917,10 +920,6 @@ private fun BitChordApp(
         if (reorderTarget?.browseId != detail?.browseId) reorderTarget = null
     }
 
-    SystemBarIcons(
-        dark = !darkTheme && !showNowPlaying && route != AppRoute.Replay && replayStory == null && !onboardingVisible,
-    )
-
     val homeState by viewModel.home.collectAsStateWithLifecycle()
     // Glaze's "Upcoming" shelf: albums due from starred artists, and Pre-Saves.
     val upcomingReleases by com.music.bitchord.data.sources.GlazeCompanion.upcoming.collectAsStateWithLifecycle()
@@ -930,17 +929,19 @@ private fun BitChordApp(
     val upcomingShelf = rememberUpcomingShelf(upcomingReleases).takeUnless { hideUpcoming }
     val hideRecents by AppSettings.hideRecents.collectAsStateWithLifecycle()
     val hideHomeVideos by AppSettings.hideHomeVideos.collectAsStateWithLifecycle()
+    val filterAiMusic by AppSettings.filterAiMusic.collectAsStateWithLifecycle()
     val hideTopPicks by AppSettings.hideTopPicks.collectAsStateWithLifecycle()
     val hideHomeChips by AppSettings.hideHomeChips.collectAsStateWithLifecycle()
     val hideHomeMoods by AppSettings.hideHomeMoods.collectAsStateWithLifecycle()
     val homeLayout by AppSettings.homeLayout.collectAsStateWithLifecycle()
     // Only what Home draws: Top Picks reads the unfiltered feed from the view model.
-    val visibleHomeState = remember(homeState, hideHomeVideos, hideRecents) {
+    val visibleHomeState = remember(homeState, hideHomeVideos, hideRecents, filterAiMusic) {
         val loaded = homeState as? UiState.Success
-        if (loaded != null && (hideHomeVideos || hideRecents)) {
+        if (loaded != null && (hideHomeVideos || hideRecents || filterAiMusic)) {
             var shelves = loaded.data
             if (hideRecents) shelves = shelves.filterNot { it.title == YtMusicRepository.RECENT_TITLE }
             if (hideHomeVideos) shelves = shelves.withoutVideos()
+            if (filterAiMusic) shelves = com.music.bitchord.data.AiMusicFilter.shelves(shelves)
             UiState.Success(shelves)
         } else {
             homeState
@@ -957,12 +958,20 @@ private fun BitChordApp(
     val homeChipFeed by viewModel.homeChipFeed.collectAsStateWithLifecycle()
     val homeChipLoadingMore by viewModel.homeChipLoadingMore.collectAsStateWithLifecycle()
     // A chip's feed goes through the same video filter as the whole one.
-    val visibleHomeChipFeed = remember(homeChipFeed, hideHomeVideos) {
+    val visibleHomeChipFeed = remember(homeChipFeed, hideHomeVideos, filterAiMusic) {
         val loaded = homeChipFeed as? UiState.Success
-        if (loaded != null && hideHomeVideos) UiState.Success(loaded.data.withoutVideos()) else homeChipFeed
+        if (loaded != null && (hideHomeVideos || filterAiMusic)) {
+            var shelves = loaded.data
+            if (hideHomeVideos) shelves = shelves.withoutVideos()
+            if (filterAiMusic) shelves = com.music.bitchord.data.AiMusicFilter.shelves(shelves)
+            UiState.Success(shelves)
+        } else homeChipFeed
     }
     val homeRecentlyPlayedLoading by viewModel.homeRecentlyPlayedLoading.collectAsStateWithLifecycle()
-    val topPicks by viewModel.topPicks.collectAsStateWithLifecycle()
+    val rawTopPicks by viewModel.topPicks.collectAsStateWithLifecycle()
+    val topPicks = remember(rawTopPicks, filterAiMusic) {
+        rawTopPicks?.filterNot { com.music.bitchord.data.AiMusicFilter.blocked(it.artistBrowseId, it.browseId) }
+    }
     val topPicksLoading by viewModel.topPicksLoading.collectAsStateWithLifecycle()
 
     // The top bar's icon is the quiet, always-there nudge; this is the
@@ -2687,6 +2696,7 @@ private fun BitChordApp(
     // colour while the page beneath them has moved on.
     val appleArtVersion by AppleArtistArtRepository.updates.collectAsStateWithLifecycle()
     val disableArtistVideo by AppSettings.disableArtistVideo.collectAsStateWithLifecycle()
+    val artistCanvasEnabled by AppSettings.animatedCanvas.collectAsStateWithLifecycle()
     val detailApple = remember(topDetail?.browseId, topDetail?.type, appleArtVersion) {
         topDetail?.takeIf { it.type == BrowseType.ARTIST }
             ?.let { AppleArtistArtRepository.cached(it.browseId) }
@@ -2695,8 +2705,12 @@ private fun BitChordApp(
     val detailPalette = rememberPagePalette(
         page = topDetail,
         imageUrl = detailApple?.heroUrl ?: topDetail?.thumbnailUrl,
-        artistKeys = if (disableArtistVideo) detailApple?.stillKeyColors else detailApple?.keyColors(),
+        artistKeys = if (disableArtistVideo || !artistCanvasEnabled) detailApple?.stillKeyColors else detailApple?.keyColors(),
         albumInfo = rememberAlbumInfo(topDetail),
+    )
+    SystemBarIcons(
+        dark = !showNowPlaying && route != AppRoute.Replay && replayStory == null && !onboardingVisible &&
+            (if (detail != null) detailPalette.onBackground == Color.Black else !darkTheme),
     )
 
     // One set of numbers for the cards, the page, the stories and the shared
@@ -2765,6 +2779,14 @@ private fun BitChordApp(
             albumName = current.albumName ?: extra.albumName,
         )
     }
+    val playerMenuPalette = rememberArtworkPalette(
+        playerSong?.thumbnailUrl,
+        collection = true,
+        release = true,
+        keepLight = playerSong?.let { PlayerPlatform.host.rememberCoverKeyColors(it) }?.isBright == true,
+    )
+    val playerMenuColor = playerMenuPalette.background
+    val pageMenuColor = if (detail != null) detailPalette.background else MaterialTheme.colorScheme.background
     // The three-dot menu snapshots the track into songActions when it's opened,
     // so a menu opened before the lookup above resolves would otherwise be
     // stuck without album/artist rows even after the ids come in. Keep it in
@@ -4211,6 +4233,8 @@ private fun BitChordApp(
                         )
                     }
 
+                    val chromeInk = if (glassActive) glassContentColor(chromePageColor) else MaterialTheme.colorScheme.onSurface
+                    CompositionLocalProvider(LocalGlassPageColor provides chromePageColor) {
                     FrostedTopBar(
                         title = when (route) {
                             AppRoute.Spotify -> stringResource(R.string.spotify)
@@ -4391,7 +4415,7 @@ private fun BitChordApp(
                                         Icon(
                                             Icons.Rounded.History,
                                             contentDescription = stringResource(R.string.listening_history),
-                                            tint = MaterialTheme.colorScheme.onSurface,
+                                            tint = chromeInk,
                                         )
                                     }
                                 }
@@ -4408,7 +4432,7 @@ private fun BitChordApp(
                                             Icon(
                                                 Icons.Rounded.Sort,
                                                 contentDescription = stringResource(R.string.sort_library),
-                                                tint = MaterialTheme.colorScheme.onSurface,
+                                                tint = chromeInk,
                                             )
                                         }
                                         DropdownMenu(
@@ -4455,7 +4479,7 @@ private fun BitChordApp(
                                             contentDescription = stringResource(
                                                 if (isLocalDetail) R.string.sort_music else R.string.sort_songs,
                                             ),
-                                            tint = MaterialTheme.colorScheme.onSurface,
+                                            tint = chromeInk,
                                         )
                                     }
                                     if (isReleaseDetail && releaseSongs.isNotEmpty()) {
@@ -4491,7 +4515,7 @@ private fun BitChordApp(
                                             Icon(
                                                 Icons.Rounded.MoreHoriz,
                                                 contentDescription = stringResource(R.string.more),
-                                                tint = MaterialTheme.colorScheme.onSurface,
+                                                tint = chromeInk,
                                             )
                                         }
                                     }
@@ -4517,7 +4541,7 @@ private fun BitChordApp(
                                         Icon(
                                             Icons.Rounded.IosShare,
                                             contentDescription = stringResource(R.string.share),
-                                            tint = MaterialTheme.colorScheme.onSurface,
+                                            tint = chromeInk,
                                         )
                                     }
                                 }
@@ -4568,6 +4592,7 @@ private fun BitChordApp(
                                 .padding(top = topBarHeight() + 8.dp)
                                 .graphicsLayer { alpha = searchPillAlpha },
                         )
+                    }
                     }
 
                     // Drawn before the bars so their own glass reads on top of it. With
@@ -4670,6 +4695,7 @@ private fun BitChordApp(
                             modifier = Modifier.fillMaxWidth(),
                             onActiveTabTap = onActiveTabTap,
                             autoMixArtwork = miniArtwork,
+                            pageColor = chromePageColor,
                         )
                     } else Column(
                         modifier = Modifier
@@ -5354,6 +5380,7 @@ private fun BitChordApp(
                             nowPlaying(playerSong)
                         }
                     }
+                    CompositionLocalProvider(LocalGlassPageColor provides playerMenuColor) {
                     IosMenuPopover(
                         item = songActions?.takeIf { songMenuOrigin == null && menuFromPlayer },
                         anchor = songMenuAnchor,
@@ -5380,6 +5407,7 @@ private fun BitChordApp(
                         },
                     ) { song ->
                         songMenuBody(song)
+                    }
                     }
                 }
             }
@@ -5444,6 +5472,7 @@ private fun BitChordApp(
         Isolated {
             // Drawn over everything, tab bar and mini player included, and kept
             // composed through its own exit — so it is not gated on songActions.
+            CompositionLocalProvider(LocalGlassPageColor provides pageMenuColor) {
             HeldContextMenu(
                 item = songActions?.takeUnless { menuFromPlayer && playerRaised },
                 held = songMenuOrigin,
@@ -5480,6 +5509,7 @@ private fun BitChordApp(
                 hazeState = hazeState,
             ) { song ->
                 songMenuBody(song)
+            }
             }
             // A closed menu forgets where it was held and what it hung off, so
             // whatever opens it next starts from nothing.
@@ -5987,6 +6017,7 @@ private fun BitChordApp(
                     browseMenuBody(target)
                 }
             }
+            CompositionLocalProvider(LocalGlassPageColor provides pageMenuColor) {
             HeldContextMenu(
                 item = browseActions,
                 held = browseMenuOrigin,
@@ -6018,6 +6049,7 @@ private fun BitChordApp(
                 hazeState = hazeState,
             ) { target ->
                 browseMenuBody(target)
+            }
             }
             LaunchedEffect(browseActions == null) {
                 if (browseActions == null) {

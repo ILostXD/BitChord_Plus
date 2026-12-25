@@ -14,6 +14,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -74,6 +75,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.key
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -144,6 +146,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.material.icons.automirrored.rounded.QueueMusic
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.Album
 import com.music.bitchord.data.LocalGroups
 import com.music.bitchord.data.OfflinePlaylists
@@ -152,6 +155,7 @@ import com.music.bitchord.data.sortedForLibrary
 import com.music.bitchord.data.useTrackTags
 import com.music.bitchord.ui.components.CoverPlaceholder
 import com.music.bitchord.data.canvas.AppleArtistArt
+import com.music.bitchord.data.AppleCatalogue
 import com.music.bitchord.data.DebugLog as Log
 import com.music.bitchord.data.canvas.AppleArtistArtRepository
 import com.music.bitchord.data.canvas.appleCatalogue
@@ -191,6 +195,9 @@ import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.res.painterResource
 import com.music.bitchord.data.model.ShelfItem
+import com.music.bitchord.data.model.ShelfLayout
+import com.music.bitchord.data.model.SearchFilter
+import com.music.bitchord.data.model.SearchResult
 import com.music.bitchord.data.settings.SongSort
 import com.music.bitchord.data.model.Song
 import com.music.bitchord.data.model.SubscriptionState
@@ -318,14 +325,14 @@ private val ARTIST_SIDE_BUTTON = 52.dp
 private val ARTIST_ACTION_GAP = 24.dp
 
 /** The title logo's widest share of the page, and tallest share of the photo. */
-private const val ARTIST_LOGO_WIDTH = 0.82f
+private const val ARTIST_LOGO_WIDTH = 0.72f
 
 /** The signature closing the About section. */
 private val ABOUT_LOGO_HEIGHT = 56.dp
 
 /** A signature is drawn at this share of a title logo's size. */
 private const val SIGNATURE_SCALE = 0.7f
-private const val ARTIST_LOGO_MAX_HEIGHT = 0.30f
+private const val ARTIST_LOGO_MAX_HEIGHT = 0.24f
 
 private const val LOGO_RETRIES = 2
 private const val LOGO_RETRY_DELAY_MS = 800L
@@ -448,6 +455,7 @@ fun DetailScreen(
     }
     val isArtist = page.type == BrowseType.ARTIST
     val disableArtistVideo by AppSettings.disableArtistVideo.collectAsStateWithLifecycle()
+    val canvasEnabled by AppSettings.animatedCanvas.collectAsStateWithLifecycle()
     // Whether the top release card's album is already saved isn't on the shelf
     // item; it is read off the album once, as soon as the card is known.
     // The page's own pick (newest year) shows at once; the newest release to the day, joint ones
@@ -571,9 +579,22 @@ fun DetailScreen(
     val palette = rememberPagePalette(
         page = page,
         imageUrl = appleArt?.heroUrl ?: page.thumbnailUrl,
-        artistKeys = if (disableArtistVideo) appleArt?.stillKeyColors else appleArt?.keyColors(),
+        artistKeys = if (disableArtistVideo || !canvasEnabled) appleArt?.stillKeyColors else appleArt?.keyColors(),
         albumInfo = albumInfo,
     )
+    val essentialAlbums by produceState(emptyList<ShelfItem>(), page.browseId, page.sections, appleArt?.essentialAlbumTitles) {
+        if (!isArtist) return@produceState
+        val known = page.sections.flatMap { it.items }.filter { it.browseId != null && !it.isVideo }
+        value = appleArt?.essentialAlbumTitles.orEmpty().mapNotNull { title ->
+            val key = AppleCatalogue.matchKey(title)
+            known.firstOrNull { AppleCatalogue.matchKey(it.title) == key }
+                ?: YtMusicRepository.search("${page.title} $title", SearchFilter.ALBUMS).getOrDefault(emptyList())
+                    .filterIsInstance<SearchResult.Browse>().map { it.item }.firstOrNull {
+                        it.type == BrowseType.ALBUM && AppleCatalogue.matchKey(it.title) == key &&
+                            AppleCatalogue.matchKey(it.subtitle).contains(AppleCatalogue.matchKey(page.title))
+                    }?.let { ShelfItem(it.title, it.subtitle, it.thumbnailUrl, null, it.browseId) }
+        }.distinctBy { it.browseId }
+    }
 
     // Narrowing the running order in place — the release equivalent of the
     // filter box on the Local Music tab, and the one thing a long track list
@@ -636,7 +657,6 @@ fun DetailScreen(
     // Animated cover art on the header, the same feature the player has.
     // Albums only: a playlist's artwork is a collage and an artist page's is a
     // photograph, and neither is something a label publishes a canvas for.
-    val canvasEnabled by AppSettings.animatedCanvas.collectAsStateWithLifecycle()
     val fullBleedArtwork by AppSettings.fullBleedDetailArtwork.collectAsStateWithLifecycle()
     val autoDetailArtwork by AppSettings.autoDetailArtworkLayout.collectAsStateWithLifecycle()
     val prioritizeSpotifyCanvas by AppSettings.effectivePrioritizeSpotifyCanvas.collectAsStateWithLifecycle()
@@ -776,6 +796,7 @@ fun DetailScreen(
                     FullArtworkBlurBackdrop(
                         image = rememberFullArtworkBlurImage(page.thumbnailUrl),
                         modifier = Modifier.matchParentSize(),
+                        light = palette.onBackground.luminance() < 0.5f,
                     )
                 }
                 if (!isArtist && !fullBleedSleeve && pageBackground == CollectionBackground.APPLE) {
@@ -864,7 +885,7 @@ fun DetailScreen(
                         subscription = page.subscription?.takeIf { onToggleSubscription != null },
                         onToggleSubscription = onToggleSubscription,
                         bottomSpace = 22.dp,
-                        playColor = appleArt?.keyColor?.let { Color(it) },
+                        palette = palette,
                     )
                 }
             }
@@ -993,9 +1014,17 @@ fun DetailScreen(
                     item {
                         val top = state.data.take(MAX_ARTIST_SONGS)
                         val isCurrentRow = playingRowMatcher(top, currentSong)
+                        val topSongsTitle = stringResource(R.string.top_songs)
                         SectionHeading(
-                            title = stringResource(R.string.top_songs),
+                            title = topSongsTitle,
                             palette = palette,
+                            onShowAll = if (state.data.isNotEmpty()) {{
+                                onActiveShelfChange(HomeShelf(
+                                    title = topSongsTitle,
+                                    items = state.data.map { ShelfItem(it.title, it.artist, it.thumbnailUrl, it.videoId, null) },
+                                    layout = ShelfLayout.LIST,
+                                ))
+                            }} else null,
                             horizontalPadding = ARTIST_CONTENT_GUTTER,
                         )
                         BoxWithConstraints {
@@ -1064,6 +1093,7 @@ fun DetailScreen(
                             // what the filter — or a sort — left standing.
                             trackNumber = (discTrackNumbers[song.videoId] ?: originalTrackNumbers[song.videoId]).takeIf { numbered },
                             subtitleColor = palette.onBackgroundVariant,
+                            foregroundColor = palette.onBackground,
                             downloadedTint = downloadedTint,
                             isCurrent = isCurrent,
                             isPlaying = isCurrent && isPlaying,
@@ -1124,14 +1154,14 @@ fun DetailScreen(
                 item(key = "recs-separator") {
                     // The heading carries 10dp of its own above the text, so this
                     // leaves the same gap on both sides of the line.
-                    Box(Modifier.padding(top = RECS_SEPARATOR_GAP).bottomSectionShade()) {
+                    Box(Modifier.padding(top = RECS_SEPARATOR_GAP).bottomSectionShade(palette)) {
                         Box(Modifier.padding(bottom = RECS_SEPARATOR_GAP - 10.dp)) {
                             AlbumDivider(palette, start = ROW_DIVIDER_INSET)
                         }
                     }
                 }
                 item(key = "recs-heading") {
-                    Column(Modifier.bottomSectionShade()) {
+                    Column(Modifier.bottomSectionShade(palette)) {
                         SectionHeading(stringResource(R.string.recommended_songs), palette)
                         Text(
                             text = stringResource(R.string.recommended_songs_subtitle),
@@ -1143,7 +1173,7 @@ fun DetailScreen(
                 }
                 val isRecCurrent = playingRowMatcher(playlistRecs, currentSong)
                 itemsIndexed(playlistRecs, key = { _, song -> "rec-${song.videoId}" }) { index, song ->
-                    Box(Modifier.bottomSectionShade()) { SuggestedSongRow(
+                    Box(Modifier.bottomSectionShade(palette)) { SuggestedSongRow(
                         song = song,
                         palette = palette,
                         onClick = { onSongClick(playlistRecs, index) },
@@ -1157,7 +1187,7 @@ fun DetailScreen(
                         isPlaying = isRecCurrent(song) && isPlaying,
                     ) }
                 }
-                item(key = "section-tail") { BottomSectionTail() }
+                item(key = "section-tail") { BottomSectionTail(palette) }
             }
 
             if (page.type == BrowseType.ALBUM && songs.isNotEmpty() && query.isBlank()) {
@@ -1175,6 +1205,28 @@ fun DetailScreen(
             val isReleasePage = page.browseId.startsWith(com.music.bitchord.data.sources.GlazeCompanion.RELEASE_PREFIX)
             val albumSection = page.type == BrowseType.ALBUM && songs.isNotEmpty() && query.isBlank() && !isReleasePage
 
+            if (isArtist) {
+                if (essentialAlbums.isNotEmpty()) item(key = "essential-albums") {
+                    Column(Modifier.padding(top = 22.dp)) {
+                        SectionHeading(stringResource(R.string.essential_albums), palette, horizontalPadding = ARTIST_CONTENT_GUTTER)
+                        essentialAlbums.forEach { album ->
+                            Row(
+                                Modifier.fillMaxWidth().clickable { onSectionItemClick(album) }
+                                    .padding(horizontal = ARTIST_CONTENT_GUTTER, vertical = 9.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                AsyncImage(album.thumbnailUrl, album.title, Modifier.size(100.dp).clip(RoundedCornerShape(8.dp)), contentScale = ContentScale.Crop)
+                                Column(Modifier.weight(1f).padding(start = 14.dp)) {
+                                    Text(album.title, color = palette.onBackground, style = MaterialTheme.typography.titleMedium)
+                                    Text(appleArt?.essentialAlbumDescriptions?.get(AppleCatalogue.matchKey(album.title)) ?: album.subtitle, color = palette.onBackgroundVariant, style = MaterialTheme.typography.bodyMedium, maxLines = 3, overflow = TextOverflow.Ellipsis)
+                                }
+                                Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null, tint = palette.onBackgroundVariant)
+                            }
+                        }
+                    }
+                }
+            }
+
             // Albums / Singles & EPs carousels (artist pages), and an album's recommendations.
             itemsIndexed(if (isReleasePage) emptyList() else page.sections + recommendations, key = { i, _ -> "shelf-$i" }) { _, shelf ->
                 val canShowAll = shelf.items.size > ARTIST_ROW_MAX_ITEMS
@@ -1184,7 +1236,7 @@ fun DetailScreen(
                 // An album's shelves sit as close under the footer's line as the footer does.
                 Column(
                     Modifier
-                        .then(if (albumSection) Modifier.bottomSectionShade() else Modifier)
+                        .then(if (albumSection) Modifier.bottomSectionShade(palette) else Modifier)
                         .padding(top = if (page.type == BrowseType.ALBUM) ALBUM_FOOTER_GAP - 10.dp else 22.dp),
                 ) {
                     SectionHeading(
@@ -1214,10 +1266,10 @@ fun DetailScreen(
             }
             if (albumSection && recommendationsLoading && recommendations.isEmpty()) {
                 items(2, key = { "skeleton:recs:$it" }) { index ->
-                    Box(Modifier.bottomSectionShade().padding(top = ALBUM_FOOTER_GAP - 10.dp)) { ShelfSkeleton(index = index) }
+                    Box(Modifier.bottomSectionShade(palette).padding(top = ALBUM_FOOTER_GAP - 10.dp)) { ShelfSkeleton(index = index) }
                 }
             }
-            if (albumSection) item(key = "section-tail") { BottomSectionTail() }
+            if (albumSection) item(key = "section-tail") { BottomSectionTail(palette) }
             if (isArtist) aboutItem()
         }
 
@@ -1232,6 +1284,30 @@ fun DetailScreen(
                     )
                 }
 
+    }
+} else if (targetShelf.layout == ShelfLayout.LIST && isArtist) {
+    val tracks = songs.filter { song -> targetShelf.items.any { it.videoId == song.videoId } }
+    val isCurrentRow = playingRowMatcher(tracks, currentSong)
+    LazyColumn(
+        modifier = Modifier.fillMaxSize().background(palette.background),
+        contentPadding = PaddingValues(
+            top = topBarContentPadding(),
+            bottom = contentPadding.calculateBottomPadding() + 16.dp,
+            start = ARTIST_CONTENT_GUTTER,
+            end = ARTIST_CONTENT_GUTTER,
+        ),
+    ) {
+        itemsIndexed(tracks) { index, song ->
+            CompactSongRow(
+                song = song,
+                palette = palette,
+                onClick = { onSongClick(tracks, index) },
+                onLongPress = { onSongLongPress(song) },
+                downloadedTint = downloadedTint,
+                isCurrent = isCurrentRow(song),
+                isPlaying = isCurrentRow(song) && isPlaying,
+            )
+        }
     }
 } else {
     ArtistShelfGridPage(
@@ -1493,6 +1569,7 @@ private fun ReleaseHeader(
                     // greyed-out plus would only promise one. Apple Music's
                     // own pair for that case: Play and Shuffle, side by side.
                     ActionPill(
+                        palette = palette,
                         icon = BitChordIcons.Play,
                         label = stringResource(R.string.play),
                         onClick = onPlay,
@@ -1501,6 +1578,7 @@ private fun ReleaseHeader(
                         modifier = Modifier.weight(1f),
                     )
                     ActionPill(
+                        palette = palette,
                         icon = BitChordIcons.Shuffle,
                         label = stringResource(R.string.shuffle),
                         onClick = onShuffle,
@@ -1512,6 +1590,7 @@ private fun ReleaseHeader(
                     // from disk, so it works offline. See [LocalFolder.onDownload].
                     onDownloadAll?.let {
                         CircleIconButton(
+                            palette = palette,
                             icon = Icons.Rounded.Download,
                             contentDescription = stringResource(R.string.download_all),
                             onClick = it,
@@ -1521,6 +1600,7 @@ private fun ReleaseHeader(
                     return@Row
                 }
                 CircleIconButton(
+                    palette = palette,
                     icon = BitChordIcons.Shuffle,
                     contentDescription = stringResource(R.string.shuffle),
                     onClick = onShuffle,
@@ -1528,6 +1608,7 @@ private fun ReleaseHeader(
                     size = RELEASE_SIDE_BUTTON,
                 )
                 ActionPill(
+                    palette = palette,
                     icon = BitChordIcons.Play,
                     label = stringResource(R.string.play),
                     onClick = onPlay,
@@ -1537,6 +1618,7 @@ private fun ReleaseHeader(
                 )
                 if (library != null) {
                     CircleIconButton(
+                        palette = palette,
                         // A tick, not a filled-in plus: the pair reads as
                         // "not yet / done", which is what the state is.
                         icon = if (library.saved) BitChordIcons.Check else BitChordIcons.Plus,
@@ -1553,6 +1635,7 @@ private fun ReleaseHeader(
                     // No library to save to here, but a music server to download into:
                     // the companion fetches the album into it (a tick once it's there).
                     CircleIconButton(
+                        palette = palette,
                         icon = when {
                             serverDownload?.finished == true -> BitChordIcons.Check
                             serverDownload?.active == true -> Icons.Rounded.HourglassTop
@@ -1567,6 +1650,7 @@ private fun ReleaseHeader(
                     // Shown but greyed out for a guest, rather than leaving a
                     // hole beside Play.
                     CircleIconButton(
+                        palette = palette,
                         icon = BitChordIcons.Plus,
                         contentDescription = stringResource(R.string.add_to_library),
                         onClick = {},
@@ -1656,8 +1740,8 @@ private fun ArtistHeader(
         // photo they vanish, so they are tinted white like the web UI's
         // inverted plate. Scanned photos (jpeg/png) keep their own pixels:
         // tinting an opaque light scan would flatten it into a white blob.
-        val tint = if (logoUrl == null && signature?.format == "svg") {
-            ColorFilter.tint(Color.White)
+        val tint = if ((logoUrl == null && signature?.format == "svg") || (logoUrl != null && palette.onBackground == Color.Black)) {
+            ColorFilter.tint(palette.onBackground)
         } else {
             null
         }
@@ -1794,82 +1878,95 @@ private fun PageBackground(
     modifier: Modifier = Modifier,
 ) {
     val reduceDynamicBlur by AppSettings.reduceDynamicBlur.collectAsStateWithLifecycle()
-    // Not under a canvas: a still blurred over the foot of a moving clip would
-    // freeze the bottom of the video into the wrong picture.
-    val softenFoot = canvas == null && !reduceDynamicBlur &&
-        Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
+    val softenFoot = !reduceDynamicBlur && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
     val art = heroUrl ?: page.thumbnailUrl.artworkAt(HEADER_ART_PX)
     val headerBlur = headerBlurAllowed()
+    // The artwork itself keeps its original crop. Its continuation has its own
+    // space under the title and action row, and scrolls as part of the header.
+    val continuationHeight = ARTIST_PLAY_BUTTON + 38.dp
+    val backdropHeight = artHeight + continuationHeight
+    val stillBlur = rememberFullArtworkBlurImage(art, artPx = HEADER_ART_PX)
 
     Box(modifier.clipToBounds()) {
         Box(
             Modifier
                 .fillMaxWidth()
-                .height(artHeight)
-                .offset { IntOffset(0, listState.headerTop(artHeight.toPx()).roundToInt()) }
+                .height(backdropHeight)
+                .offset { IntOffset(0, listState.headerTop(backdropHeight.toPx()).roundToInt()) }
                 .graphicsLayer { appleHeaderScroll(listState.headerScrolled(), framed = false, blur = headerBlur) },
         ) {
-            AsyncImage(
-                model = art,
-                contentDescription = null,
-                contentScale = ContentScale.Crop,
-                modifier = Modifier
-                    .matchParentSize()
-                    .background(palette.elevated),
-            )
-
-            // Above the still art but below the scrim, so the scrim that
-            // settles the header into the page still sits over it. Always
-            // running: unlike the player's sleeve there is no transport here
-            // to follow, and the page is only up while it's being read.
-            canvas?.let { clip ->
-                CanvasArtworkPlayer(
-                    canvas = clip,
-                    isPlaying = true,
-                    modifier = Modifier.matchParentSize(),
-                )
-            }
-
-            // The same sleeve, blurred and faded in over the lower half, so the
-            // picture loses its detail before it loses its colour — a merge
-            // rather than a fade to a flat tint. The same request as the sharp
-            // copy, so it is a memory-cache hit and lands on the same frame.
-            if (softenFoot) {
+            // Preserve the portrait's framing and keep the motion artwork in
+            // the same bounds as the still. The blurred continuation is layered
+            // above it next, with a mask that reaches full opacity at its edge.
+            Box(Modifier.fillMaxWidth().height(artHeight)) {
                 AsyncImage(
                     model = art,
                     contentDescription = null,
                     contentScale = ContentScale.Crop,
-                    modifier = Modifier
-                        .matchParentSize()
-                        // Offscreen so the mask cuts the blurred result rather
-                        // than each draw beneath it.
-                        .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
-                        .drawWithContent {
-                            drawContent()
-                            drawRect(SOFT_FOOT_MASK, blendMode = BlendMode.DstIn)
-                        }
-                        // Rectangle keeps the edges clamped to the picture's own
-                        // colour rather than fading to transparent at the foot.
-                        .blur(SOFT_FOOT_BLUR, BlurredEdgeTreatment.Rectangle),
+                    modifier = Modifier.matchParentSize().background(palette.elevated),
                 )
+
             }
 
-            // Ends on the page colour at full strength, so there is no edge
-            // left where the artwork stops. Eased rather than run straight: a
-            // gradient that changes slope at a stop shows a line at that stop,
-            // however close the colours either side of it are.
+            val portraitEnd = artHeight.value / backdropHeight.value
+            val blurStart = portraitEnd * 0.58f
+            // A soft image continuation overlaps the lower third of the original
+            // picture. It fills the additional space without resizing the portrait.
             Box(
-                Modifier
-                    .matchParentSize()
-                    .background(
-                        Brush.verticalGradient(
-                            0.45f to Color.Transparent,
-                            0.65f to palette.wash.copy(alpha = 0.30f),
-                            0.82f to palette.wash.copy(alpha = 0.72f),
-                            0.94f to palette.wash.copy(alpha = 0.95f),
-                            1.00f to palette.wash,
-                        ),
+                Modifier.matchParentSize()
+                    .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
+                    .drawWithContent {
+                        drawContent()
+                        drawRect(
+                            Brush.verticalGradient(
+                                blurStart to Color.Transparent,
+                                portraitEnd * 0.76f to Color.Black.copy(alpha = 0.16f),
+                                portraitEnd * 0.90f to Color.Black.copy(alpha = 0.67f),
+                                portraitEnd to Color.Black,
+                            ),
+                            blendMode = BlendMode.DstIn,
+                        )
+                    },
+            ) {
+                if (stillBlur != null) {
+                    Image(
+                        bitmap = stillBlur,
+                        contentDescription = null,
+                        contentScale = ContentScale.FillBounds,
+                        modifier = Modifier.matchParentSize(),
+                    )
+                } else {
+                    Box(Modifier.matchParentSize().background(palette.wash))
+                }
+            }
+
+            // A live video fills the expanded backdrop. Its native render node
+            // blends the current texture into its own blurred copy, avoiding an
+            // independently sampled frame that can lag through a scene cut.
+            canvas?.let { clip ->
+                key(softenFoot) {
+                    CanvasArtworkPlayer(
+                        canvas = clip,
+                        isPlaying = true,
+                        modifier = Modifier.matchParentSize(),
+                        artistBackdropBlur = softenFoot,
+                    )
+                }
+            }
+
+            // The broad color fade ends at the lower edge of the controls,
+            // independently of the shorter portrait-to-blur blend above it.
+            Box(
+                Modifier.matchParentSize().background(
+                    Brush.verticalGradient(
+                        portraitEnd * 0.48f to Color.Transparent,
+                        portraitEnd * 0.69f to palette.wash.copy(alpha = 0.08f),
+                        portraitEnd * 0.88f to palette.wash.copy(alpha = 0.35f),
+                        portraitEnd to palette.wash.copy(alpha = 0.58f),
+                        (portraitEnd + 1f) / 2f to palette.wash.copy(alpha = 0.87f),
+                        1f to palette.wash,
                     ),
+                ),
             )
         }
     }
@@ -1944,19 +2041,6 @@ private val HEADER_BLUR = 18.dp
 private val FRAMED_HEADER_STOPS = floatArrayOf(0.04f, 0.18f, 0.2f, 0.85f)
 private val BLEED_HEADER_STOPS = floatArrayOf(0.45f, 0.56f, 0.6f, 0.88f)
 
-/** Where the blurred copy starts to show and where it has fully taken over. */
-private val SOFT_FOOT_MASK = Brush.verticalGradient(
-    0.55f to Color.Transparent,
-    0.85f to Color.Black,
-)
-
-/**
- * Wide enough that no shapes survive where the blurred copy is at full
- * strength — a blur that leaves them reads as a blurred photograph, and a
- * blurred photograph next to a flat colour is still two surfaces.
- */
-private val SOFT_FOOT_BLUR = 48.dp
-
 /**
  * Shuffle • Play • Star — the artist page's action row, as Apple Music lays
  * it out: a large Play circle with a small glass circle either side.
@@ -1972,8 +2056,7 @@ private fun ActionRow(
     /** The artist header's subscribe state, or null where it isn't offered. */
     subscription: SubscriptionState? = null,
     onToggleSubscription: (() -> Unit)? = null,
-    /** Apple's fill for the Play circle; null leaves it white. */
-    playColor: Color? = null,
+    palette: ArtworkPalette,
 ) {
     val longPlay by AppSettings.artistLongPlay.collectAsStateWithLifecycle()
     // The album page's row instead (Glaze's artist pages too): a long Play pill between two
@@ -1988,6 +2071,7 @@ private fun ActionRow(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         CircleIconButton(
+            palette = palette,
             icon = BitChordIcons.Shuffle,
             contentDescription = stringResource(R.string.shuffle),
             onClick = onShuffle,
@@ -1997,6 +2081,7 @@ private fun ActionRow(
 
         if (longPlay) {
             ActionPill(
+                palette = palette,
                 icon = BitChordIcons.Play,
                 label = stringResource(R.string.play),
                 onClick = onPlay,
@@ -2010,12 +2095,13 @@ private fun ActionRow(
                 onClick = onPlay,
                 size = ARTIST_PLAY_BUTTON,
                 iconScale = ARTIST_PLAY_ICON_SCALE,
-                containerColor = playColor ?: Color.White,
+                containerColor = palette.onBackground,
             )
         }
 
         if (subscription != null) {
             CircleIconButton(
+                palette = palette,
                 icon = if (subscription.subscribed) Icons.Rounded.Star else Icons.Rounded.StarBorder,
                 contentDescription = stringResource(
                     if (subscription.subscribed) R.string.unsubscribe else R.string.subscribe,
@@ -2026,6 +2112,7 @@ private fun ActionRow(
             )
         } else {
             CircleIconButton(
+                palette = palette,
                 icon = Icons.Rounded.StarBorder,
                 contentDescription = stringResource(R.string.subscribe),
                 onClick = {},
@@ -2045,6 +2132,7 @@ private fun ActionRow(
  */
 @Composable
 private fun ActionPill(
+    palette: ArtworkPalette,
     icon: ImageVector,
     label: String,
     onClick: () -> Unit,
@@ -2057,7 +2145,7 @@ private fun ActionPill(
     // Resume rather than a flat tap: both start a queue, and the rising pair
     // says so.
     val haptics = rememberHaptics()
-    val content = if (filled) Color.Black else MaterialTheme.colorScheme.onSurface
+    val content = if (filled) Color.Black else palette.onBackground
     // Filled: the icon and label are punched out of the white pill, so the page shows through
     // them, as on the artist page's Play circle. Offscreen, so the cut takes only the pill.
     val punch = if (filled) Modifier.graphicsLayer { blendMode = BlendMode.DstOut } else Modifier
@@ -2069,12 +2157,12 @@ private fun ActionPill(
                 if (filled) {
                     Modifier
                         .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
-                        .background(Color.White)
+                        .background(palette.onBackground)
                 } else {
                     Modifier
-                        .background(Color.White.copy(alpha = LIGHT_FILL_ALPHA), CircleShape)
+                        .background(palette.onBackground.copy(alpha = LIGHT_FILL_ALPHA), CircleShape)
                         .liquidGlassRim(CircleShape)
-                        .border(1.dp, Color.White.copy(alpha = TOP_RELEASE_EDGE_ALPHA), CircleShape)
+                        .border(1.dp, palette.onBackground.copy(alpha = TOP_RELEASE_EDGE_ALPHA), CircleShape)
                 },
             )
             .clickable {
@@ -2161,6 +2249,7 @@ private fun PlayCircle(
  */
 @Composable
 private fun CircleIconButton(
+    palette: ArtworkPalette,
     icon: ImageVector,
     contentDescription: String,
     onClick: () -> Unit,
@@ -2179,11 +2268,11 @@ private fun CircleIconButton(
             .size(size)
             .alpha(if (enabled) 1f else DISABLED_ACTION_ALPHA)
             .clip(CircleShape)
-            .background(Color.White.copy(alpha = LIGHT_FILL_ALPHA), CircleShape)
+            .background(palette.onBackground.copy(alpha = LIGHT_FILL_ALPHA), CircleShape)
             // The glass rim the floating bars wear, with Liquid Glass on. Rim
             // only: over the page's flat tint a blurred fill would look the same.
             .liquidGlassRim(CircleShape)
-            .border(1.dp, Color.White.copy(alpha = TOP_RELEASE_EDGE_ALPHA), CircleShape)
+            .border(1.dp, palette.onBackground.copy(alpha = TOP_RELEASE_EDGE_ALPHA), CircleShape)
             .clickable(enabled = enabled) {
                 haptics.play(haptic)
                 onClick()
@@ -2193,7 +2282,7 @@ private fun CircleIconButton(
         Icon(
             imageVector = icon,
             contentDescription = contentDescription,
-            tint = MaterialTheme.colorScheme.onSurface,
+            tint = palette.onBackground,
             modifier = Modifier.size(size * 0.44f),
         )
     }
@@ -2244,6 +2333,7 @@ private fun StatChip(icon: ImageVector, text: String, palette: ArtworkPalette) {
             .lightweightLiquidGlass(
                 shape = CircleShape,
                 fallbackColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.6f),
+                pageColor = palette.background,
             )
             .padding(horizontal = 12.dp, vertical = 6.dp),
     ) {
@@ -2416,23 +2506,24 @@ private fun SectionHeading(
                 top = 10.dp,
                 bottom = 8.dp,
             ),
-        horizontalArrangement = Arrangement.SpaceBetween,
+        horizontalArrangement = Arrangement.Start,
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(
-            text = title,
-            style = MaterialTheme.typography.headlineMedium,
-            color = palette.onBackground,
-            modifier = Modifier.weight(1f, fill = false),
-        )
-        if (onShowAll != null) {
+        Row(
+            modifier = if (onShowAll != null) Modifier.clickable(onClick = onShowAll) else Modifier,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
             Text(
-                text = stringResource(R.string.show_all),
-                style = MaterialTheme.typography.titleSmall,
-                color = palette.accent,
-                modifier = Modifier
-                    .clickable(onClick = onShowAll)
-                    .padding(start = 12.dp, top = 4.dp, bottom = 4.dp),
+                text = title,
+                style = MaterialTheme.typography.headlineMedium,
+                color = palette.onBackground,
+                modifier = Modifier.weight(1f, fill = false),
+            )
+            if (onShowAll != null) Icon(
+                imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+                contentDescription = stringResource(R.string.show_all),
+                tint = palette.onBackgroundVariant,
+                modifier = Modifier.padding(start = 3.dp).size(28.dp),
             )
         }
     }
@@ -2644,8 +2735,8 @@ private fun TopReleaseCard(
             // A light veil rather than the dark glass: Apple's containers read
             // slightly white against the page, and a dark panel reads as a hole.
             .clip(shape)
-            .background(Color.White.copy(alpha = LIGHT_FILL_ALPHA), shape)
-            .border(1.dp, Color.White.copy(alpha = TOP_RELEASE_EDGE_ALPHA), shape)
+            .background(palette.onBackground.copy(alpha = LIGHT_FILL_ALPHA), shape)
+            .border(1.dp, palette.onBackground.copy(alpha = TOP_RELEASE_EDGE_ALPHA), shape)
             .clip(shape)
             .longPressMenuClickable(onClick = onClick, onLongClick = onLongPress)
             .padding(
@@ -2662,7 +2753,7 @@ private fun TopReleaseCard(
             modifier = Modifier
                 .size(96.dp)
                 .clip(coverShape)
-                .border(1.dp, Color.White.copy(alpha = TOP_RELEASE_COVER_EDGE_ALPHA), coverShape)
+                .border(1.dp, palette.onBackground.copy(alpha = TOP_RELEASE_COVER_EDGE_ALPHA), coverShape)
                 .background(palette.elevated),
         )
         Spacer(Modifier.width(12.dp))
@@ -2670,7 +2761,7 @@ private fun TopReleaseCard(
             // The lines either side of the title in the player's secondary
             // treatment, the artist line's: the page's own colour, partly
             // transparent.
-            val secondary = palette.onBackground.copy(alpha = TOP_RELEASE_SECONDARY_ALPHA)
+            val secondary = palette.onBackgroundVariant
             Text(
                 text = item.subtitle,
                 style = MaterialTheme.typography.bodyMedium,
@@ -2702,8 +2793,8 @@ private fun TopReleaseCard(
                 modifier = Modifier
                     .size(32.dp)
                     .clip(CircleShape)
-                    .background(Color.White.copy(alpha = LIGHT_FILL_ALPHA), CircleShape)
-                    .border(1.dp, Color.White.copy(alpha = TOP_RELEASE_EDGE_ALPHA), CircleShape)
+                    .background(palette.onBackground.copy(alpha = LIGHT_FILL_ALPHA), CircleShape)
+                    .border(1.dp, palette.onBackground.copy(alpha = TOP_RELEASE_EDGE_ALPHA), CircleShape)
                     .clickable {
                         haptics.play(if (saved) Haptic.ToggleOff else Haptic.ToggleOn)
                         onToggleSaved()
@@ -2715,7 +2806,7 @@ private fun TopReleaseCard(
                     contentDescription = stringResource(
                         if (saved) R.string.remove_from_library else R.string.add_to_library,
                     ),
-                    tint = MaterialTheme.colorScheme.onSurface,
+                    tint = palette.onBackground,
                     modifier = Modifier.size(17.dp),
                 )
             }
@@ -2726,9 +2817,6 @@ private fun TopReleaseCard(
 /** The top-release panel's continuous corner, and the inset its sleeve sits at. */
 private val TOP_RELEASE_CORNER = 24.dp
 private val TOP_RELEASE_INSET = 12.dp
-
-/** The panel's secondary lines, at the player's artist line's strength. */
-private const val TOP_RELEASE_SECONDARY_ALPHA = 0.55f
 
 /** The panel's title on two lines: a little under titleLarge's natural 24sp. */
 private val TOP_RELEASE_TITLE_LINE_HEIGHT = 22.sp
@@ -2972,16 +3060,19 @@ private val RECS_SEPARATOR_GAP = 20.dp
 private val BOTTOM_SECTION_SHADE = Color.Black.copy(alpha = 0.22f)
 
 /** Drawn by the section's own items so it moves (and stretches) with them. */
-private fun Modifier.bottomSectionShade() = drawBehind { drawRect(BOTTOM_SECTION_SHADE) }
+private fun Modifier.bottomSectionShade(palette: ArtworkPalette) = drawBehind { drawRect(bottomSectionShadeColor(palette)) }
+
+private fun bottomSectionShadeColor(palette: ArtworkPalette): Color =
+    if (palette.onBackground.luminance() < 0.5f) Color.Black.copy(alpha = 0.025f) else BOTTOM_SECTION_SHADE
 
 /** Carries the shade from the last item down past the bottom of the screen. */
 @Composable
-private fun BottomSectionTail() {
+private fun BottomSectionTail(palette: ArtworkPalette) {
     Spacer(
         Modifier
             .fillMaxWidth()
             .height(1.dp)
-            .drawBehind { drawRect(BOTTOM_SECTION_SHADE, size = Size(size.width, size.height + 10_000f)) },
+            .drawBehind { drawRect(bottomSectionShadeColor(palette), size = Size(size.width, size.height + 10_000f)) },
     )
 }
 
@@ -3074,7 +3165,7 @@ private suspend fun youtubeArtistId(name: String): String? = withContext(Dispatc
  * null for a single artist. Catalogues often file a joint release under its
  * lead artist alone, so a lookup that needs every credited name to match retries with this.
  */
-private fun primaryArtist(credit: String): String? =
+internal fun primaryArtist(credit: String): String? =
     credit.split(" & ", ", ", " x ", " X ", " feat. ", " ft. ")
         .first().trim().takeIf { it.isNotEmpty() && it != credit.trim() }
 
@@ -3125,7 +3216,11 @@ internal fun rememberPagePalette(
     return rememberArtworkPalette(
         imageUrl = imageUrl,
         keyColors = artistKeys ?: albumInfo?.keyColors()?.takeIf { style == CollectionBackground.APPLE },
-        collection = release && style != CollectionBackground.CLASSIC,
+        // Blurred pages keep the blur; a cover Apple calls light is only spared the darkening.
+        keepLight = style == CollectionBackground.BLUR && albumInfo?.keyColors()?.isBright == true,
+        collection = page?.type == BrowseType.ARTIST || (release && style != CollectionBackground.CLASSIC),
+        release = release,
+        artist = page?.type == BrowseType.ARTIST,
     )
 }
 

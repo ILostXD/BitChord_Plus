@@ -152,6 +152,7 @@ internal fun AndroidCanvasArtworkPlayer(
     /** Fades a full-player portrait clip away as the existing sleeve collapses. */
     presentationAlpha: () -> Float = { 1f },
     organicReveal: CanvasOrganicReveal? = null,
+    artistBackdropBlur: Boolean = false,
     /** Fires once the clip has an actual frame on screen, and again if it drops back to none. */
     onRenderedChanged: (Boolean) -> Unit = {},
     /** A single frame off the playing clip, for callers that want to re-tint around it. */
@@ -634,7 +635,10 @@ internal fun AndroidCanvasArtworkPlayer(
             if (applied.transformDiffers(clipAspect, contentMode, alignPortraitTop, view.width, view.height)) {
                 view.applyContentTransform(clipAspect, contentMode, alignPortraitTop)
             }
-            val masked = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            val masked = if (artistBackdropBlur && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                frame.applyArtistBackdropBlur(view, bounds)
+                false
+            } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                 val fadeChanged = applied.fadeDiffers(bottomFade, bounds, bottomFadeEndPx, edgeFade)
                 if (fadeChanged) frame.updateBottomFade(bottomFade, bounds, bottomFadeEndPx, edgeFade)
                 val generation = organicReveal?.generation?.takeIf {
@@ -967,6 +971,29 @@ private class FadingBottomFrame(context: Context) : FrameLayout(context) {
     private var stillFraction = 0f
     private var stillShader: LinearGradient? = null
     private var outgoingEffectApplied = false
+    private var artistBlurBounds = IntSize.Zero
+
+    /** Blend a GPU-blurred copy of this exact texture into its lower region. */
+    @RequiresApi(Build.VERSION_CODES.S)
+    fun applyArtistBackdropBlur(view: TextureView, bounds: IntSize) {
+        if (bounds == artistBlurBounds || bounds.width <= 0 || bounds.height <= 0) return
+        artistBlurBounds = bounds
+        val radius = 22f * view.resources.displayMetrics.density
+        val sharp = RenderEffect.createOffsetEffect(0f, 0f)
+        val blurred = RenderEffect.createBlurEffect(radius, radius, Shader.TileMode.CLAMP)
+        // DECAL, ending at the view's own foot: the blur spills past the view, and a clamped
+        // mask painted that spill as a band below the video while it faded in.
+        val mask = LinearGradient(
+            0f, bounds.height * 0.48f, 0f, bounds.height.toFloat(),
+            intArrayOf(0x00000000, 0x30000000, 0xAA000000.toInt(), 0xFF000000.toInt(), 0xFF000000.toInt()),
+            floatArrayOf(0f, 0.24f, 0.50f, 0.69f, 1f),
+            Shader.TileMode.DECAL,
+        )
+        val softenedFoot = RenderEffect.createBlendModeEffect(
+            blurred, RenderEffect.createShaderEffect(mask), BlendMode.DST_IN,
+        )
+        view.setRenderEffect(RenderEffect.createBlendModeEffect(sharp, softenedFoot, BlendMode.SRC_OVER))
+    }
 
     @RequiresApi(Build.VERSION_CODES.S)
     fun updateBottomFade(fraction: Float, bounds: IntSize, endPx: Float?, edge: EdgeFade?) {
@@ -1252,6 +1279,7 @@ private fun AndroidCanvasVideoContents(spec: CanvasVideoSpec, modifier: Modifier
         portraitRevealBounds = spec.portraitRevealBounds,
         presentationAlpha = spec.presentationAlpha,
         organicReveal = spec.organicReveal,
+        artistBackdropBlur = spec.artistBackdropBlur,
         onRenderedChanged = spec.onRenderedChanged,
         onFrameCaptured = spec.onFrameCaptured,
         refreshFrameEveryMs = spec.refreshFrameEveryMs,

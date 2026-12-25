@@ -131,4 +131,12 @@ class QueueOrderTimelineTest {
         assertEquals(180_000_000L, shown.getPeriod(1, Timeline.Period()).durationUs)
         assertEquals(C.TIME_UNSET, shown.getWindow(2, Timeline.Window()).durationUs)
     }
+
+    @Test
+    fun `a speaker's length stands in for a track the phone never loaded`() {
+        val shown = QueueOrderTimeline(LoadingTimeline(prepared = emptySet()), current = 0, currentDurationMs = 152_000L)
+        assertEquals(152_000_000L, shown.getWindow(0, Timeline.Window()).durationUs)
+        assertEquals(152_000_000L, shown.getPeriod(0, Timeline.Period()).durationUs)
+        assertEquals(C.TIME_UNSET, shown.getWindow(1, Timeline.Window()).durationUs)
+    }
 }

@@ -1776,4 +1776,7 @@
     <string name="connect_footer">Funktioniert im selben WLAN- oder Ethernet-Netzwerk, über den Hotspot dieses Telefons und per USB-Tethering. Ein gekoppelter PC verbindet sich von selbst wieder, auch nach einem Neustart oder einem Wechsel der IP-Adresse.</string>
     <string name="connect_download_pc">BitChord für PC herunterladen</string>
     <string name="connect_download_pc_subtitle">Die Desktop-App, kostenlos auf GitHub</string>
+    <string name="essential_albums">Essenzielle Alben</string>
+    <string name="filter_ai_music">KI-generierte Musik filtern</string>
+    <string name="filter_ai_music_subtitle">Erkannte und von der Community gemeldete KI-Künstler aus Empfehlungen und Autoplay ausblenden.</string>
 </resources>

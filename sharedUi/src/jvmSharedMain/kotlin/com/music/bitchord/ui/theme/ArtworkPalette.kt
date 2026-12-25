@@ -36,15 +36,8 @@ import kotlin.math.sqrt
 /**
  * The colours an album, playlist or artist page paints itself in.
  *
- * Apple Music's release pages are not one design tinted five ways — the whole
- * page is derived from the sleeve, down to which grey the metadata line is. So
- * rather than hand callers a raw swatch and let each of them guess, this is the
- * finished set: a page tint, an accent that is legible *on that tint*, and the
- * two text colours and hairline that go with them.
- *
- * Every value is theme-aware. The same sleeve yields a near-black tint in dark
- * mode and a pale wash of the same hue in light mode, which is the only way the
- * pages stay readable when the app's theme disagrees with the artwork's.
+ * Collection and artist palettes use the artwork's sampled or published background
+ * with neutral, contrast-adjusted foreground colours. Classic palettes remain theme-aware.
  */
 @Immutable
 data class ArtworkPalette(
@@ -56,7 +49,7 @@ data class ArtworkPalette(
      * A blur wide enough to lose the picture leaves the mean of what it
      * sampled, so a page that starts from this colour where the artwork stops
      * reads as that blur carrying on rather than as a second surface beginning.
-     * Lighter than [background]. An artist page is this colour, flat, all the
+     * An artist page is this colour, flat, all the
      * way down under its photograph; a release page, whose sleeve sits in a
      * frame rather than bleeding into the page, is [background] instead.
      */
@@ -75,7 +68,12 @@ data class ArtworkPalette(
  * Music publishes a background and a text colour for every artist photograph.
  */
 @Immutable
-data class ArtworkKeyColors(val background: Color, val accent: Color)
+data class ArtworkKeyColors(val background: Color, val accent: Color) {
+    /** Light enough that a release page is left light, with black ink. */
+    val isBright: Boolean get() = relativeLuminance(background.toArgb()) >= BRIGHT_COVER_LUMINANCE
+}
+
+private const val BRIGHT_COVER_LUMINANCE = 0.45f
 
 /**
  * Pulls [ArtworkPalette] out of the artwork at [imageUrl], or out of
@@ -103,8 +101,14 @@ fun rememberArtworkPalette(
      */
     artPx: Int = CARD_ART_PX,
     keyColors: ArtworkKeyColors? = null,
-    /** Album/playlist pages: one tint and plain white/black ink, as Apple Music and Glaze draw them. */
+    /** Collections and artist pages: one artwork tint with neutral ink. */
     collection: Boolean = false,
+    /** Release pages retain depth for darker or chromatic artwork. */
+    release: Boolean = false,
+    /** Artist portraits transition into a contrasting continuation of their background. */
+    artist: Boolean = false,
+    /** Apple calls this cover light: a release page is not darkened for it. */
+    keepLight: Boolean = false,
 ): ArtworkPalette {
     val scheme = MaterialTheme.colorScheme
     val reduceAnimation by PlayerPlatform.host.settings.reduceAnimation.collectAsStateWithLifecycle()
@@ -117,7 +121,7 @@ fun rememberArtworkPalette(
     // front of a surface that could already be right.
     val knownUpFront = remember(imageUrl) { decoded != null }
 
-    val target = (if (collection) seed?.toCollectionPalette(dark) else seed?.toPalette(dark)) ?: ArtworkPalette(
+    val target = (if (collection) seed?.toCollectionPalette(release, artist, keepLight) else seed?.toPalette(dark)) ?: ArtworkPalette(
         background = scheme.background,
         wash = scheme.background,
         elevated = scheme.surfaceVariant,
@@ -350,52 +354,53 @@ private const val PLAYER_STATUS_SCRIM_MAX_ALPHA = 0.65f
  * near-white) base without boosting its saturation, so a dark sleeve gives a
  * dark page instead of a coloured one, and ink that is just white (or black).
  */
-private fun Seed.toCollectionPalette(dark: Boolean): ArtworkPalette {
-    // Apple's own colour for the cover. Used as given when it already suits the
-    // theme; otherwise Apple Music keeps its hue and pulls it dark (or light), so a
-    // cream sleeve reads as a dark warm grey in dark mode rather than a bright page.
-    if (exact) {
-        val fits = if (dark) dominant.luminance() <= MAX_DARK_PAGE_LUMINANCE else dominant.luminance() >= MIN_LIGHT_PAGE_LUMINANCE
-        val page = if (fits) dominant else dominant.withHsl(
-            saturation = { it * THEMED_SATURATION_SCALE },
-            lightness = { if (dark) 0.16f else 0.92f },
-        )
-        return collectionPaletteOf(page, dark)
+private fun Seed.toCollectionPalette(release: Boolean, artist: Boolean, keepLight: Boolean): ArtworkPalette {
+    val base = if (exact) dominant else family ?: average
+    if (artist) return collectionPaletteOf(artistPageColor(base))
+    if (!release || keepLight || (if (exact) dominant else average).luminance() >= BRIGHT_COVER_LUMINANCE) {
+        return collectionPaletteOf(base)
     }
-    // A colourful cover takes its main hue family, darkened but keeping its
-    // saturation, as Apple Music does (Astroworld reads blue, not brown).
-    family?.let { hue -> return collectionPaletteOf(vividBase(hue, dark), dark) }
-    // A mostly neutral cover: Glaze's mix of its overall colour into near-black.
-    val sampled = average
-    val brightest = maxOf(sampled.red, sampled.green, sampled.blue)
-    val darkest = minOf(sampled.red, sampled.green, sampled.blue)
-    val nearBlack = brightest < 0.08f || (brightest < 0.16f && brightest - darkest < 0.035f)
-    val tinted = when {
-        dark && nearBlack -> Color(0xFF080808)
-        dark -> mix(Color(0xFF101416), sampled, 0.70f)
-        else -> mix(Color(0xFFF9F9F9), sampled, 0.18f)
+    // Keep dark releases anchored in their artwork's hue while reserving the
+    // brighter adaptive treatment for genuinely bright covers.
+    val darkBase = when {
+        exact && dominant.luminance() <= 0.179f -> dominant
+        exact -> dominant.withHsl(saturation = { it * 0.4f }, lightness = { 0.16f })
+        family != null -> family.withHsl(saturation = { it.coerceIn(0.25f, 0.62f) }, lightness = { 0.17f })
+        else -> {
+            val tinted = mix(Color(0xFF101416), average, 0.70f)
+            val scale = (0.35f / maxOf(tinted.red, tinted.green, tinted.blue)).coerceAtMost(1f)
+            Color(tinted.red * scale, tinted.green * scale, tinted.blue * scale)
+        }
     }
-    // Keep bright covers colourful without turning a dark page pale under white type.
-    val darkness = if (dark) (0.35f / maxOf(tinted.red, tinted.green, tinted.blue)).coerceAtMost(1f) else 1f
-    val base = Color(tinted.red * darkness, tinted.green * darkness, tinted.blue * darkness)
-    return collectionPaletteOf(base, dark)
+    return collectionPaletteOf(darkBase)
 }
 
-/** A hue family's colour as a page: dark (or light) enough for plain ink, saturation kept. */
-private fun vividBase(hue: Color, dark: Boolean): Color = hue.withHsl(
-    saturation = { it.coerceIn(0.25f, 0.62f) },
-    lightness = { if (dark) 0.17f else 0.90f },
-)
+/** Keep a mid-tone portrait's hue, with enough headroom for secondary white text. */
+internal fun artistPageColor(base: Color): Color {
+    if (base.luminance() >= 0.42f || base.luminance() <= 0.14f) return base
+    return (1..100).firstNotNullOfOrNull { strength ->
+        mix(base, Color.Black, strength / 100f).takeIf { it.luminance() <= 0.14f }
+    } ?: base
+}
 
-private fun collectionPaletteOf(base: Color, dark: Boolean): ArtworkPalette {
+private fun collectionPaletteOf(base: Color): ArtworkPalette {
+    // At this luminance the contrast ratios of black and white are equal.
+    val dark = base.luminance() <= 0.179f
     val ink = if (dark) Color.White else Color.Black
+    val baseLuminance = base.luminance()
+    val secondary = (78..100).firstNotNullOfOrNull { strength ->
+        val candidate = mix(base, ink, strength / 100f)
+        val luminance = candidate.luminance()
+        val contrast = (maxOf(baseLuminance, luminance) + 0.05f) / (minOf(baseLuminance, luminance) + 0.05f)
+        candidate.takeIf { contrast >= 4.5f }
+    } ?: ink
     return ArtworkPalette(
         background = base,
         wash = base,
         elevated = mix(base, ink, 0.10f),
         accent = ink,
         onBackground = ink,
-        onBackgroundVariant = ink.copy(alpha = if (dark) 0.65f else 0.60f),
+        onBackgroundVariant = secondary,
         divider = ink.copy(alpha = 0.13f),
     )
 }
@@ -534,10 +539,3 @@ internal fun hueFamily(swatches: List<Swatch>): Color? {
 
 /** How much of a cover one hue family must cover before the page takes its colour. */
 private const val MIN_FAMILY_SHARE = 0.25f
-
-/** The lightest Apple colour used unchanged in dark mode; white text still reads on it. */
-private const val MAX_DARK_PAGE_LUMINANCE = 0.2f
-/** The darkest Apple colour used unchanged in light mode. */
-private const val MIN_LIGHT_PAGE_LUMINANCE = 0.45f
-/** How much of a re-lit colour's saturation survives (Apple's cream turns to a muted warm grey). */
-private const val THEMED_SATURATION_SCALE = 0.4f

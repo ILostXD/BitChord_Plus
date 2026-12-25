@@ -972,7 +972,7 @@ private fun QueueHeading(
     QueueHeadingLayout(modifier.fillMaxWidth(), reduceAnimation, actions = { animate ->
         QueueHeadingActions(clearAtEnd = clearAtEnd, animate = animate) { trailing(animate) }
     }) { width ->
-        QueueHeadingText(title, width, MaterialTheme.typography.titleMedium, Color.White.copy(alpha = 0.75f), reduceAnimation)
+        QueueHeadingText(title, width, MaterialTheme.typography.titleMedium, LocalPlayerInk.current.copy(alpha = 0.75f), reduceAnimation)
     }
 }
 
@@ -1017,10 +1017,10 @@ private fun QueueSelectionHeading(
                 QueueHeadingAction(state.active, animate) { interactive ->
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         TextButton(onClick = { state.selectAll(tracks) }, enabled = interactive && !state.busy && tracks.isNotEmpty()) {
-                            Text(stringResource(Res.string.queue_select_all), color = Color.White)
+                            Text(stringResource(Res.string.queue_select_all), color = LocalPlayerInk.current)
                         }
                         IconButton(onClick = state::clear, enabled = interactive) {
-                            Icon(Icons.Rounded.Close, stringResource(Res.string.queue_close_selection), tint = Color.White)
+                            Icon(Icons.Rounded.Close, stringResource(Res.string.queue_close_selection), tint = LocalPlayerInk.current)
                         }
                     }
                 }
@@ -1031,7 +1031,7 @@ private fun QueueSelectionHeading(
         }) { width ->
             val title = if (state.active) stringResource(Res.string.queue_selected_count, state.selected(tracks).size)
             else stringResource(Res.string.queue)
-            QueueHeadingText(retainVisibleHeading(title, visible), width, MaterialTheme.typography.titleLarge, Color.White, reduceAnimation)
+            QueueHeadingText(retainVisibleHeading(title, visible), width, MaterialTheme.typography.titleLarge, LocalPlayerInk.current, reduceAnimation)
         }
     }
 }
@@ -1067,7 +1067,7 @@ private fun QueueSourceHeading(
                         lineHeight = MaterialTheme.typography.bodyMedium.lineHeight,
                         letterSpacing = MaterialTheme.typography.bodyMedium.letterSpacing,
                     ),
-                    color = Color.White,
+                    color = LocalPlayerInk.current,
                     reduceAnimation = reduceAnimation,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
@@ -1078,7 +1078,7 @@ private fun QueueSourceHeading(
                 text = source,
                 width = width,
                 style = MaterialTheme.typography.bodyMedium,
-                color = Color.White.copy(alpha = 0.62f),
+                color = LocalPlayerInk.current.copy(alpha = 0.62f),
                 reduceAnimation = reduceAnimation,
                 maxLines = subtitleMaxLines,
                 overflow = TextOverflow.Ellipsis,
@@ -1128,7 +1128,7 @@ private fun QueueSelectButton(locked: Boolean, onSelect: () -> Unit, interactive
         Text(
             text = stringResource(Res.string.queue_select),
             style = MaterialTheme.typography.labelLarge,
-            color = Color.White.copy(alpha = if (locked) 0.25f else 0.75f),
+            color = LocalPlayerInk.current.copy(alpha = if (locked) 0.25f else 0.75f),
             maxLines = 2,
             overflow = TextOverflow.Ellipsis,
         )
@@ -1178,7 +1178,7 @@ private fun QueueAddAllButton(locked: Boolean, interactive: Boolean, onClick: ()
             Icon(
                 Icons.AutoMirrored.Rounded.PlaylistAdd,
                 contentDescription = label,
-                tint = Color.White.copy(alpha = if (locked) 0.25f else 0.75f),
+                tint = LocalPlayerInk.current.copy(alpha = if (locked) 0.25f else 0.75f),
                 modifier = Modifier.size(20.dp),
             )
         }
@@ -1190,7 +1190,7 @@ private fun QueueClearButton(style: TextStyle, locked: Boolean, onClear: () -> U
     Text(
         text = stringResource(Res.string.clear),
         style = style,
-        color = Color.White.copy(alpha = if (locked) 0.25f else 0.75f),
+        color = LocalPlayerInk.current.copy(alpha = if (locked) 0.25f else 0.75f),
         modifier = modifier
             .clip(RoundedCornerShape(percent = 50))
             .clickable(enabled = !locked && interactive, onClick = onClear)
@@ -1211,7 +1211,7 @@ private fun StandaloneAutoplayHeading(
         Icon(
             BitChordIcons.Infinity,
             contentDescription = null,
-            tint = Color.White.copy(alpha = 0.75f),
+            tint = LocalPlayerInk.current.copy(alpha = 0.75f),
             modifier = Modifier.size(18.dp),
         )
         Spacer(Modifier.width(8.dp))
@@ -1220,14 +1220,14 @@ private fun StandaloneAutoplayHeading(
         }) { width ->
             Column {
                 QueueHeadingText(stringResource(Res.string.autoplay), width, MaterialTheme.typography.titleMedium,
-                    Color.White, reduceAnimation)
+                    LocalPlayerInk.current, reduceAnimation)
                 QueueHeadingText(
                     text = stringResource(
                         if (hasTracks) Res.string.autoplay_queue_description else Res.string.autoplay_empty_description,
                     ),
                     width = width,
                     style = MaterialTheme.typography.bodyMedium,
-                    color = Color.White.copy(alpha = 0.55f),
+                    color = LocalPlayerInk.current.copy(alpha = 0.55f),
                     reduceAnimation = reduceAnimation,
                 )
             }
@@ -1500,7 +1500,7 @@ private fun InlineQueueRow(
             Icon(
                 Icons.Rounded.DragHandle,
                 contentDescription = stringResource(Res.string.drag_to_reorder),
-                tint = Color.White.copy(alpha = 0.4f),
+                tint = LocalPlayerInk.current.copy(alpha = 0.4f),
                 modifier = Modifier
                     .size(20.dp)
                     .alpha(if (controlsVisible) 1f else 0f)
@@ -1528,7 +1528,7 @@ private fun InlineQueueRow(
         modifier = modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(8.dp))
-            .background(if (lifted || selectionChecked == true) Color.White.copy(alpha = 0.06f) else Color.Transparent)
+            .background(if (lifted || selectionChecked == true) LocalPlayerInk.current.copy(alpha = 0.06f) else Color.Transparent)
             // Disabled rather than ignored: a tap that ripples and then does
             // nothing reads as the app having missed it.
             .then(
@@ -1556,19 +1556,19 @@ private fun InlineQueueRow(
             modifier = Modifier
                 .trackArtSize(44.dp, song.isVideo)
                 .clip(RoundedCornerShape(6.dp))
-                .background(Color.White.copy(alpha = 0.08f)),
+                .background(LocalPlayerInk.current.copy(alpha = 0.08f)),
         )
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
             ExplicitSongTitle(
                 song = song,
                 style = MaterialTheme.typography.titleMedium,
-                color = Color.White.copy(alpha = 0.92f),
+                color = LocalPlayerInk.current.copy(alpha = 0.92f),
             )
             Text(
                 text = song.artist,
                 style = MaterialTheme.typography.bodyMedium,
-                color = Color.White.copy(alpha = 0.55f),
+                color = LocalPlayerInk.current.copy(alpha = 0.55f),
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )

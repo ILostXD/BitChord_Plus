@@ -16,6 +16,7 @@ import androidx.compose.ui.graphics.layer.drawLayer
  * video fills the landscape player: the video is free to go bright under the controls.
  */
 internal val LocalPlayerChrome = compositionLocalOf { false }
+internal val LocalPlayerInk = compositionLocalOf { Color.White }
 
 /**
  * Whether the boosted chrome (the bottom row, the bars, the timestamps) is
@@ -38,7 +39,7 @@ private const val CHROME_ALPHA_DROP = 0.15f
 @Composable
 @ReadOnlyComposable
 internal fun chromeWhite(alpha: Float): Color =
-    Color.White.copy(alpha = if (LocalPlayerChrome.current) alpha - CHROME_ALPHA_DROP else alpha)
+    LocalPlayerInk.current.copy(alpha = if (LocalPlayerChrome.current) alpha - CHROME_ALPHA_DROP else alpha)
 
 /**
  * What [vibrantChrome] content is drawn in: a neutral ink, so the hue is all the backdrop's.

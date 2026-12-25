@@ -694,7 +694,7 @@ object YtMusicRepository {
      */
     suspend fun radio(videoId: String, preferVideo: Boolean = false): Result<List<Song>> =
         call("radio:$videoId:$preferVideo") {
-            InnertubeParser.parseWatchQueue(Innertube.next(videoId), preferVideo = preferVideo)
+            AiMusicFilter.songs(InnertubeParser.parseWatchQueue(Innertube.next(videoId), preferVideo = preferVideo))
         }
 
     /**
@@ -1219,9 +1219,9 @@ object YtMusicRepository {
      * built for the listener rather than picked by them.
      */
     suspend fun watchQueue(target: WatchTarget): Result<List<Song>> = call("watch:${target.playlistId}") {
-        InnertubeParser.parseWatchQueue(
+        AiMusicFilter.songs(InnertubeParser.parseWatchQueue(
             Innertube.nextPlaylist(target.playlistId, target.videoId, target.params),
-        ).filterNot { it.isVideo }
+        ).filterNot { it.isVideo })
     }
 
     /**

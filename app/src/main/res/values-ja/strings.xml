@@ -1748,4 +1748,7 @@
     <string name="connect_footer">同じWi-FiまたはEthernetネットワーク、このスマートフォンのテザリング、USBテザリングで利用できます。ペア設定したPCは、再起動やIPアドレスの変更後も自動で再接続します。</string>
     <string name="connect_download_pc">PC版BitChordをダウンロード</string>
     <string name="connect_download_pc_subtitle">デスクトップアプリ（GitHubで無料）</string>
+    <string name="essential_albums">必聴アルバム</string>
+    <string name="filter_ai_music">Filter AI-generated music</string>
+    <string name="filter_ai_music_subtitle">Hide identified and community-reported AI artists from recommendations and autoplay.</string>
 </resources>

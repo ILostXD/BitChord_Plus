@@ -86,6 +86,7 @@ import com.music.bitchord.playback.cast.CastPlayback
 import com.music.bitchord.playback.cast.CastSink
 import com.music.bitchord.playback.cast.RemoteSpeaker
 import com.music.bitchord.playback.cast.Speakers
+import com.music.bitchord.playback.dlna.DlnaOutput
 import com.music.bitchord.playback.cast.CastStream
 import com.music.bitchord.playback.audio.PrecisionAudioSink
 import com.music.bitchord.playback.dsd.DsdExtractorsFactory
@@ -1096,7 +1097,12 @@ class PlaybackService : MediaLibraryService() {
     }
 
     /** Every remote speaker, as the one the session player reports. */
-    private val speakers by lazy { Speakers(listOf(castPlayback, watchSpeaker, pcSpeaker)) }
+    private val dlnaSpeaker by lazy {
+        DlnaOutput.createSpeaker(scope, localPlayer = { player }, resolve = ::resolveForCast,
+            say = { message -> Toast.makeText(applicationContext, message, Toast.LENGTH_SHORT).show() },
+            onChanged = { publishWidgetState() })
+    }
+    private val speakers by lazy { Speakers(listOf(castPlayback, watchSpeaker, pcSpeaker, dlnaSpeaker)) }
 
     /**
      * Binds playback to a Listen Together party, when there is one.
@@ -9694,6 +9700,7 @@ class PlaybackService : MediaLibraryService() {
         WearBridge.attachStreams(null)
         WearBridge.releaseSpeaker()
         com.music.bitchord.connect.LanConnect.releaseSpeaker()
+        DlnaOutput.releaseSpeaker()
         // Let go of the receiver's player but leave its session alone: a
         // service that idles out while casting is not the listener choosing to
         // stop, and the next one picks the session up where it was.
@@ -10041,12 +10048,20 @@ class PlaybackService : MediaLibraryService() {
         // adjustment commands, even when the player implements the setters.
         private val hasRemoteVolume: Boolean get() = cast.active || dac
 
+        // The idle phone player calls a track it never loaded unseekable, and a controller then
+        // drops the seek. A speaker that knows the length can take it.
+        private val remoteSeek: Boolean get() = cast.active && cast.durationMs != C.TIME_UNSET
+
         override fun getAvailableCommands(): Player.Commands =
-            if (hasRemoteVolume) super.getAvailableCommands().buildUpon().addAll(*DEVICE_VOLUME_COMMANDS).build()
-            else super.getAvailableCommands()
+            super.getAvailableCommands().buildUpon()
+                .apply { if (hasRemoteVolume) addAll(*DEVICE_VOLUME_COMMANDS) }
+                .addIf(Player.COMMAND_SEEK_IN_CURRENT_MEDIA_ITEM, remoteSeek)
+                .build()
 
         override fun isCommandAvailable(command: Int): Boolean =
-            (hasRemoteVolume && command in DEVICE_VOLUME_COMMANDS) || super.isCommandAvailable(command)
+            (hasRemoteVolume && command in DEVICE_VOLUME_COMMANDS) ||
+                (remoteSeek && command == Player.COMMAND_SEEK_IN_CURRENT_MEDIA_ITEM) ||
+                super.isCommandAvailable(command)
 
         /**
          * The DAC volume came or went ([routeChanged]), or moved. Told by the

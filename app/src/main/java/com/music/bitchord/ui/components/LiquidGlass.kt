@@ -9,6 +9,7 @@
  */
 package com.music.bitchord.ui.components
 
+import android.graphics.RuntimeShader
 import android.os.Build
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -21,7 +22,11 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ShaderBrush
+import androidx.compose.ui.graphics.compositeOver
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalDensity
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -36,10 +41,14 @@ import com.music.bitchord.ui.components.backdrop.highlight.Highlight
 import com.music.bitchord.ui.components.backdrop.highlight.HighlightElement
 import com.music.bitchord.ui.components.backdrop.internal.ShapeProvider
 import com.music.bitchord.ui.components.backdrop.shadow.Shadow
+import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
 
 /** Whether the liquid glass nav bar is turned on — see [AppSettings.liquidGlass]. */
 val LocalLiquidGlassEnabled = staticCompositionLocalOf { false }
+
+/** Color of the page beneath floating chrome. */
+val LocalGlassPageColor = compositionLocalOf<Color?> { null }
 
 /** The backdrop content (app UI) that a liquid glass surface samples from. */
 val LocalAppBackdrop = staticCompositionLocalOf<Backdrop> { error("No AppBackdrop provided") }
@@ -59,41 +68,41 @@ internal val LocalGlassExport = compositionLocalOf<LayerBackdrop?> { null }
  */
 fun isGlassSupported(sdkInt: Int = Build.VERSION.SDK_INT): Boolean = sdkInt >= Build.VERSION_CODES.S
 
-/** Apple-matched defaults (Echo's GlassEffectConfig()), fixed rather than user sliders. */
-private const val VIBRANCY = 1f
-private const val BLUR_RADIUS_DP = 8f
-private const val LENS_HEIGHT = 0.5f
-private const val LENS_AMOUNT = 0.5f
-private const val LENS_MAX_DP = 48f
-private const val SURFACE_OPACITY = 0.4f
+private const val GLASS_LENS_HEIGHT_DP = 24f
 
-/**
- * The tint laid over the blurred backdrop. At [brightness] 0 it is the theme's own
- * ([themeTint] at [SURFACE_OPACITY]); toward -1 it deepens to a heavy dark tint, toward 1
- * it turns to white frost, as Glaze's glass slider does. A light page under the glass
- * (an album's colour) is where turning it up helps most.
- */
-fun glassTint(themeTint: Color, brightness: Float): Color {
-    val base = themeTint.copy(alpha = SURFACE_OPACITY)
-    return when {
-        brightness < 0f -> androidx.compose.ui.graphics.lerp(base, Color.Black.copy(alpha = 0.68f), -brightness)
-        brightness > 0f -> androidx.compose.ui.graphics.lerp(base, Color.White.copy(alpha = 0.32f), brightness)
-        else -> base
+/** Artwork-aware material for the floating navigation and player surfaces. */
+internal data class FloatingGlassAppearance(
+    val tint: Color,
+    val foreground: Color,
+    val selection: Color,
+)
+
+internal fun floatingGlassAppearance(page: Color, brightness: Float): FloatingGlassAppearance {
+    val lightPage = page.luminance() >= 0.40f
+    val neutral = if (lightPage) {
+        lerp(page, Color.White, 0.16f).copy(alpha = 0.22f)
+    } else {
+        // A little light caught in the artwork's own color, instead of a
+        // charcoal sheet over bright album thumbnails and colored pages.
+        lerp(page, Color.White, 0.09f).copy(alpha = 0.15f)
     }
+    val adjustment = brightness.coerceIn(-1f, 1f)
+    val tint = when {
+        adjustment < 0f -> lerp(neutral, Color.Black.copy(alpha = 0.68f), -adjustment)
+        adjustment > 0f -> lerp(neutral, Color.White.copy(alpha = 0.48f), adjustment)
+        else -> neutral
+    }
+    val surface = tint.compositeOver(page)
+    val foreground = if (surface.luminance() > 0.179f) Color.Black else Color.White
+    return FloatingGlassAppearance(
+        tint = tint,
+        foreground = foreground,
+        selection = lerp(page, Color.White, 0.22f).copy(alpha = if (foreground == Color.Black) 0.28f else 0.16f),
+    )
 }
 
-/**
- * Resolution fraction the glass surface records and processes its backdrop at.
- *
- * A third, which is what Echo's `glassResolutionScale` comes to at this blur
- * radius. It was briefly raised to a half while the sharp-text bug was being
- * chased — wrongly, as it turned out: the cause was a transparent backdrop, not
- * the resample (see MainActivity's `paintBackdrop`). A third is nine times fewer
- * pixels than full resolution through the colour matrix, the blur and the lens
- * shader, on as many as six surfaces at once in the middle of a fold, and the
- * blur is what hides the upscale.
- */
-private const val GLASS_RESOLUTION_SCALE = 0.33f
+/** Render the sampled glass below native resolution to limit the cost of the blur. */
+private const val GLASS_RESOLUTION_SCALE = 0.50f
 
 /**
  * The blur and resolution under [AppSettings.glassPerformance]. With no lens to
@@ -124,8 +133,10 @@ internal val GLASS_EDGE_COLOR = Color.White.copy(alpha = 0.10f)
  * arbitrary artwork, and it is what Echo's own glass nav bar uses.
  */
 @Composable
-fun glassContentColor(): Color =
-    if (MaterialTheme.colorScheme.surface.luminance() > 0.5f) Color.Black else Color.White
+fun glassContentColor(pageColor: Color = LocalGlassPageColor.current ?: MaterialTheme.colorScheme.background): Color {
+    val brightness by AppSettings.glassBrightness.collectAsStateWithLifecycle()
+    return floatingGlassAppearance(pageColor, brightness).foreground
+}
 
 /**
  * Selected-tab indicator colour for a glass surface: white in both themes.
@@ -136,15 +147,11 @@ fun glassContentColor(): Color =
  * raised out of the bar, as on iOS, not sunk.
  */
 @Composable
-fun glassIndicatorColor(): Color =
-    if (MaterialTheme.colorScheme.surface.luminance() > 0.5f) {
-        Color.White.copy(alpha = 0.5f)
-    } else {
-        Color.White.copy(alpha = DARK_INDICATOR_OPACITY)
-    }
-
-/** The selected tab's pill in dark theme, a step whiter than the bar. */
-private const val DARK_INDICATOR_OPACITY = 0.14f
+fun glassIndicatorColor(): Color {
+    val brightness by AppSettings.glassBrightness.collectAsStateWithLifecycle()
+    val page = LocalGlassPageColor.current ?: MaterialTheme.colorScheme.background
+    return floatingGlassAppearance(page, brightness).selection
+}
 
 /**
  * A lightweight visual match for liquid glass over a stable background.
@@ -158,19 +165,15 @@ private const val DARK_INDICATOR_OPACITY = 0.14f
 fun Modifier.lightweightLiquidGlass(
     shape: CornerBasedShape,
     fallbackColor: Color,
+    pageColor: Color = LocalGlassPageColor.current ?: MaterialTheme.colorScheme.background,
 ): Modifier {
     val useGlass = LocalLiquidGlassEnabled.current && isGlassSupported()
-    val themeTint = if (MaterialTheme.colorScheme.surface.luminance() > 0.5f) {
-        Color(0xFFFAFAFA)
-    } else {
-        Color(0xFF121212)
-    }
     val shapeProvider = ShapeProvider { shape }
     val brightness by AppSettings.glassBrightness.collectAsStateWithLifecycle()
 
     return clip(shape)
         .background(
-            color = if (useGlass) glassTint(themeTint, brightness) else fallbackColor,
+            color = if (useGlass) floatingGlassAppearance(pageColor, brightness).tint else fallbackColor,
             shape = shape,
         )
         .then(
@@ -232,35 +235,53 @@ fun Modifier.liquidGlass(
     shape: CornerBasedShape,
     /** Drawn over the glass in place of the theme's default tint, when set. */
     surfaceTint: Color? = null,
+    /** Page visible beneath the floating navigation and mini player. */
+    adaptivePageColor: Color = LocalGlassPageColor.current ?: MaterialTheme.colorScheme.background,
+    backdropOverride: Backdrop? = null,
+    panel: Boolean = false,
 ): Modifier {
     if (!isGlassSupported()) return this
+    val brightness by AppSettings.glassBrightness.collectAsStateWithLifecycle()
+    val appearance = floatingGlassAppearance(adaptivePageColor, brightness)
     val reduceDynamicBlur by AppSettings.reduceDynamicBlur.collectAsStateWithLifecycle()
     if (reduceDynamicBlur) {
-        return background(MaterialTheme.colorScheme.surface, shape)
+        val fill = appearance.tint.compositeOver(adaptivePageColor)
+        return background(fill, shape)
             .border(GLASS_EDGE_WIDTH, GLASS_EDGE_COLOR, shape)
     }
     val glassPerformance by AppSettings.glassPerformance.collectAsStateWithLifecycle()
-    val backdrop = LocalAppBackdrop.current
+    val backdrop = backdropOverride ?: LocalAppBackdrop.current
     val exportedBackdrop = LocalGlassExport.current
     val density = LocalDensity.current
-    val resolutionScale = if (glassPerformance) FROST_RESOLUTION_SCALE else GLASS_RESOLUTION_SCALE
-    val blurRadiusDp = if (glassPerformance) FROST_BLUR_RADIUS_DP else BLUR_RADIUS_DP
-    val blurPx = with(density) { blurRadiusDp.dp.toPx() } * resolutionScale
-    val lensHeightPx = with(density) { (LENS_HEIGHT * LENS_MAX_DP).dp.toPx() } * resolutionScale
-    val lensAmountPx = with(density) { (LENS_AMOUNT * LENS_MAX_DP).dp.toPx() } * resolutionScale
-    val themeTint = if (MaterialTheme.colorScheme.surface.luminance() > 0.5f) {
-        Color(0xFFFAFAFA)
-    } else {
-        Color(0xFF121212)
+    val resolutionScale = when {
+        glassPerformance -> FROST_RESOLUTION_SCALE
+        panel -> 0.40f
+        else -> GLASS_RESOLUTION_SCALE
     }
-    val brightness by AppSettings.glassBrightness.collectAsStateWithLifecycle()
-    val surfaceTintColor = surfaceTint ?: glassTint(themeTint, brightness)
+    val blurRadiusDp = when {
+        glassPerformance -> FROST_BLUR_RADIUS_DP
+        panel -> 12f
+        else -> 3.5f
+    }
+    val blurPx = with(density) { blurRadiusDp.dp.toPx() } * resolutionScale
+    val lensHeightPx = with(density) { (if (panel) 13f else GLASS_LENS_HEIGHT_DP).dp.toPx() } * resolutionScale
+    val lensAmountDp = if (panel) 10f else 17f
+    val lensAmountPx = with(density) { lensAmountDp.dp.toPx() } * resolutionScale
+    val surfaceTintColor = surfaceTint ?: appearance.tint
+    // The light follows the curved capsule, including its rounded ends, instead
+    // of reading as a flat overlay with an outlined border.
+    val contourShader = remember(panel) {
+        if (!panel && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            runCatching { RuntimeShader(PILL_LIGHTING_SHADER) }.getOrNull()
+        } else null
+    }
+    val contourBrush = remember(contourShader) { contourShader?.let { ShaderBrush(it) } }
 
     return drawBackdrop(
         backdrop = backdrop,
         shape = { shape },
         effects = {
-            colorControls(saturation = 1f + 0.5f * VIBRANCY)
+            colorControls(saturation = 1.18f)
             blur(blurPx)
             if (!glassPerformance && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                 lens(
@@ -268,15 +289,60 @@ fun Modifier.liquidGlass(
                     refractionAmount = lensAmountPx,
                     depthEffect = true,
                     chromaticAberration = true,
+                    dispersionStrength = if (panel) 0.35f else 0.55f,
                 )
             }
         },
-        highlight = { Highlight.Default },
-        shadow = { Shadow.Default },
+        highlight = { Highlight(width = 0.5.dp, alpha = 0.70f) },
+        shadow = {
+            Shadow(radius = 17.dp, offset = DpOffset(0.dp, 2.dp), color = Color.Black.copy(alpha = 0.09f))
+        },
         onDrawSurface = {
             drawRect(color = surfaceTintColor, size = size)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && contourShader != null && contourBrush != null) {
+                contourShader.setFloatUniform("bounds", size.width, size.height)
+                drawRect(brush = contourBrush)
+            } else if (!panel) {
+                drawRect(brush = Brush.verticalGradient(
+                    0f to Color.White.copy(alpha = 0.06f),
+                    0.34f to Color.Transparent,
+                    0.65f to Color.Transparent,
+                    1f to Color.Black.copy(alpha = 0.055f),
+                ))
+            }
         },
         exportedBackdrop = exportedBackdrop,
         backdropScale = resolutionScale,
     )
 }
+
+/**
+ * A lit, convex capsule. The straight middle and curved ends share the same
+ * circular cross section. Its normal produces a broad reflection above the
+ * center, a soft lower bevel and a narrower rim reflection.
+ */
+private const val PILL_LIGHTING_SHADER = """
+    uniform float2 bounds;
+
+    half4 main(float2 p) {
+        float radius = max(1.0, min(bounds.x, bounds.y) * 0.5);
+        float2 center = p - bounds * 0.5;
+        float2 segment = max(bounds * 0.5 - float2(radius), float2(0.0));
+        float2 crossSection = center - clamp(center, -segment, segment);
+        float2 radial = crossSection / radius;
+        float r = length(radial);
+        if (r > 1.0) return half4(0.0);
+        float z = sqrt(max(0.0, 1.0 - r * r));
+        float3 normal = float3(radial, z);
+        float3 light = normalize(float3(-0.23, -0.75, 0.63));
+        float3 halfVector = normalize(light + float3(0.0, 0.0, 1.0));
+        float top = max(-radial.y, 0.0);
+        float bottom = max(radial.y, 0.0);
+        float shoulder = smoothstep(0.20, 0.92, r);
+        float specular = pow(max(dot(normal, halfVector), 0.0), 15.0) * 0.055;
+        float rim = smoothstep(0.78, 0.96, r) * (0.018 + top * 0.07);
+        float glow = min(0.13, specular + rim + shoulder * top * 0.020);
+        float shade = shoulder * (0.015 + bottom * 0.045);
+        return half4(half3(glow), half(glow + shade));
+    }
+"""

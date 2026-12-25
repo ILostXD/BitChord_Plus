@@ -634,6 +634,7 @@ object AppSettings {
 
     /** Music videos come off the Home feed, along with any shelf left with nothing else on it. */
     val hideHomeVideos = MutableStateFlow(false)
+    val filterAiMusic = MutableStateFlow(false)
 
     /** Home's Top Picks for You shelf. */
     val hideTopPicks = MutableStateFlow(false)
@@ -1181,6 +1182,11 @@ object AppSettings {
     fun init(context: Context, authStore: AuthStore) {
         prefs = context.getSharedPreferences("bitchord_settings", Context.MODE_PRIVATE)
         this.authStore = authStore
+        runCatching {
+            context.assets.open("ai-artist-ids.txt").bufferedReader().use {
+                com.music.bitchord.data.AiMusicFilter.install(it.readLines())
+            }
+        }
         moveSecretsOutOfSettings()
         com.music.bitchord.data.spotify.LocalPlaylistStore.init(context)
         com.music.bitchord.data.OfflinePlaylists.init(
@@ -1387,6 +1393,8 @@ object AppSettings {
         navidromeForwardsScrobbles.value = prefs.getBoolean(KEY_NAVIDROME_FORWARDS, false)
         serverLossyFallback.value = prefs.getBoolean(KEY_SERVER_LOSSY_FALLBACK, false)
         hideHomeVideos.value = prefs.getBoolean(KEY_HIDE_HOME_VIDEOS, false)
+        filterAiMusic.value = prefs.getBoolean("filter_ai_music", false)
+        com.music.bitchord.data.AiMusicFilter.enabled = filterAiMusic.value
         hideTopPicks.value = prefs.getBoolean(KEY_HIDE_TOP_PICKS, false)
         homeSpeedDial.value = prefs.getBoolean(KEY_HOME_SPEED_DIAL, false)
         karaokeFeature.value = prefs.getBoolean(KEY_KARAOKE_FEATURE, false)
@@ -2021,6 +2029,12 @@ object AppSettings {
     fun setHideRecents(value: Boolean) {
         hideRecents.value = value
         prefs.edit().putBoolean(KEY_HIDE_RECENTS, value).apply()
+    }
+
+    fun setFilterAiMusic(value: Boolean) {
+        com.music.bitchord.data.AiMusicFilter.enabled = value
+        filterAiMusic.value = value
+        prefs.edit().putBoolean("filter_ai_music", value).apply()
     }
 
     fun setHideHomeVideos(value: Boolean) {

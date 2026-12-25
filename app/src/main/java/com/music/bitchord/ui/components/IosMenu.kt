@@ -62,6 +62,7 @@ import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.Layout
@@ -132,8 +133,12 @@ private val LightMenu = IosMenuColors(
 @Composable
 fun iosMenuColors(): IosMenuColors {
     val plain by AppSettings.disableBlendEffects.collectAsStateWithLifecycle()
+    val page = LocalGlassPageColor.current ?: MaterialTheme.colorScheme.background
+    val glass = LocalLiquidGlassEnabled.current && isGlassSupported()
+    val light = if (glass) glassContentColor(page) == Color.Black else MaterialTheme.colorScheme.background.luminance() >= 0.5f
     return when {
-        MaterialTheme.colorScheme.background.luminance() >= 0.5f -> LightMenu
+        light -> LightMenu
+        glass -> PlainDarkMenu
         plain -> PlainDarkMenu
         else -> DarkMenu
     }
@@ -186,7 +191,18 @@ fun Modifier.iosMenuPanel(
         colors.fill
     }
     val shadowed = if (castsShadow) iosMenuShadow() else this
-    val surface = if (hazeFrost) {
+    val useGlass = LocalLiquidGlassEnabled.current && isGlassSupported()
+    val page = LocalGlassPageColor.current ?: MaterialTheme.colorScheme.background
+    val surface = if (backdropFrost && useGlass) {
+        val menuTint = if (colors.dark) lerp(page, Color.Black, 0.26f) else lerp(page, Color.White, 0.18f)
+        shadowed.liquidGlass(
+            shape = RoundedCornerShape(30.dp),
+            surfaceTint = menuTint.copy(alpha = if (colors.dark) 0.48f else 0.58f),
+            adaptivePageColor = page,
+            backdropOverride = backdrop,
+            panel = true,
+        )
+    } else if (hazeFrost) {
         val style = remember(colors, fill) { menuFrost(colors.fill, alpha = fill.alpha) }
         shadowed.clip(IosMenuShape).optimizedHazeEffect(state = hazeState, style = style)
     } else if (backdropFrost) {
@@ -212,7 +228,18 @@ fun Modifier.iosMenuShadow(shape: Shape = IosMenuShape): Modifier = shadow(
  * [fill] — the panel's own, and the player's drawers' and popups', so the two
  * are one material (see [com.music.bitchord.ui.player.PlayerFrost]).
  */
-fun Modifier.menuBackdropFrost(backdrop: Backdrop, shape: Shape, fill: Color): Modifier = drawBackdrop(
+@Composable
+fun Modifier.menuBackdropFrost(backdrop: Backdrop, shape: Shape, fill: Color): Modifier {
+    if (LocalLiquidGlassEnabled.current && isGlassSupported()) {
+        return liquidGlass(
+            shape = (shape as? androidx.compose.foundation.shape.CornerBasedShape) ?: RoundedCornerShape(24.dp),
+            surfaceTint = fill.copy(alpha = fill.alpha.coerceIn(0.35f, 0.65f)),
+            adaptivePageColor = fill.copy(alpha = 1f),
+            backdropOverride = backdrop,
+            panel = true,
+        )
+    }
+    return drawBackdrop(
     backdrop = backdrop,
     shape = { shape },
     effects = {
@@ -228,6 +255,7 @@ fun Modifier.menuBackdropFrost(backdrop: Backdrop, shape: Shape, fill: Color): M
     // a fraction of the pixels.
     backdropScale = MENU_BACKDROP_SCALE,
 )
+}
 
 private val MENU_BLUR = 24.dp
 private const val MENU_BACKDROP_SCALE = 0.25f
@@ -492,7 +520,8 @@ fun <T : Any> IosMenuPopover(
     // sheet's own dismiss, and back would take the player down under the menu.
     PlayerBackHandler(enabled = open, onBack = onDismiss)
 
-    val dark = MaterialTheme.colorScheme.background.luminance() < 0.5f
+    val dark = iosMenuColors().dark
+    val glass = LocalLiquidGlassEnabled.current && isGlassSupported()
     val plain by AppSettings.disableBlendEffects.collectAsStateWithLifecycle()
     val scrim = Color.Black.copy(alpha = if (dark) 0.30f else 0.14f)
     val insets = WindowInsets.safeDrawing
@@ -552,7 +581,7 @@ fun <T : Any> IosMenuPopover(
                 Column(
                     Modifier
                         .then(
-                            if (dark && !plain) {
+                            if (dark && !plain && !glass) {
                                 Modifier.additiveChrome(true)
                             } else {
                                 Modifier.graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }

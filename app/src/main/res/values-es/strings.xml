@@ -1753,4 +1753,7 @@
     <string name="connect_footer">Funciona en la misma red Wi-Fi o Ethernet, en el punto de acceso de este teléfono y mediante anclaje por USB. Un PC vinculado se vuelve a conectar solo, incluso tras reiniciarse o cambiar de dirección IP.</string>
     <string name="connect_download_pc">Descargar BitChord para PC</string>
     <string name="connect_download_pc_subtitle">La app de escritorio, gratis en GitHub</string>
+    <string name="essential_albums">Álbumes esenciales</string>
+    <string name="filter_ai_music">Filter AI-generated music</string>
+    <string name="filter_ai_music_subtitle">Hide identified and community-reported AI artists from recommendations and autoplay.</string>
 </resources>

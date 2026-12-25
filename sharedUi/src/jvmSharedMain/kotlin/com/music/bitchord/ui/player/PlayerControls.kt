@@ -17,7 +17,6 @@ import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.expandVertically
 import dev.chrisbanes.haze.HazeState
 import com.music.bitchord.ui.components.liveMenuFrost
-import com.music.bitchord.ui.components.MenuFrostDark
 import com.music.bitchord.playback.PlaybackPosition
 import androidx.compose.ui.semantics.Role
 import androidx.compose.runtime.mutableStateOf
@@ -110,6 +109,8 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -197,13 +198,14 @@ internal fun PlaybackOriginCaption(
     Text(
         text = text,
         style = MaterialTheme.typography.labelSmall.copy(
+            // The shadow lifts white text off a bright picture; under black ink it is only a smudge.
             shadow = Shadow(
                 color = Color.Black.copy(alpha = 0.55f),
                 offset = Offset(0f, 1f),
                 blurRadius = 4f,
-            ),
+            ).takeIf { LocalPlayerInk.current != Color.Black },
         ),
-        color = Color.White.copy(alpha = if (chrome) CHROME_FULL_ALPHA else 1f),
+        color = LocalPlayerInk.current.copy(alpha = if (chrome) CHROME_FULL_ALPHA else 1f),
         maxLines = 1,
         overflow = TextOverflow.Ellipsis,
         textAlign = textAlign,
@@ -260,9 +262,9 @@ internal fun PlayerScrubber(
             mixPulse = mixPulse,
             transitionWindow = transitionWindow,
             vibrant = ink != null,
-            activeColor = ink?.active ?: Color.White.copy(alpha = 0.92f),
-            inactiveColor = ink?.inactive ?: Color.White.copy(alpha = 0.26f),
-            markerColor = ink?.marker ?: Color.White.copy(alpha = 0.5f),
+            activeColor = ink?.active ?: LocalPlayerInk.current.copy(alpha = 0.92f),
+            inactiveColor = ink?.inactive ?: LocalPlayerInk.current.copy(alpha = 0.26f),
+            markerColor = ink?.marker ?: LocalPlayerInk.current.copy(alpha = 0.5f),
         )
         Box(
             modifier = Modifier
@@ -457,14 +459,14 @@ private fun NerdStatsLines(song: Song) {
             color = Color.Black.copy(alpha = 0.55f),
             offset = Offset(0f, 1f),
             blurRadius = 4f,
-        ),
+        ).takeIf { LocalPlayerInk.current != Color.Black },
     )
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
         nerdStats?.describe()?.let { stats ->
             Text(
                 text = stats,
                 style = nerdStyle,
-                color = Color.White.copy(alpha = 0.65f),
+                color = LocalPlayerInk.current.copy(alpha = 0.65f),
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 textAlign = TextAlign.Center,
@@ -504,7 +506,7 @@ private fun NerdStatsLines(song: Song) {
                 // Dimmer than the measured line above it: that one describes
                 // the audio, this one describes the app, and the ranking
                 // should show.
-                color = Color.White.copy(alpha = 0.5f),
+                color = LocalPlayerInk.current.copy(alpha = 0.5f),
                 // The detailed line runs long on a phone: a second line rather
                 // than an ellipsis through the part that says what the mix is.
                 maxLines = 2,
@@ -535,6 +537,8 @@ internal fun BestPartPill(
     hazeState: HazeState?,
     onSeek: (Long) -> Unit,
     modifier: Modifier = Modifier,
+    artworkGlass: PlayerArtworkGlass? = null,
+    pageColor: Color = Color(0xFF202020),
     /**
      * Whether a drawer or the ⋯ menu is up over the player. Those blur the
      * player live themselves, so the pill goes flat under them rather than
@@ -583,12 +587,17 @@ internal fun BestPartPill(
         val shape = CircleShape
         val label = stringResource(Res.string.best_part)
         val description = stringResource(Res.string.best_part_description)
-        val chrome = LocalPlayerChrome.current
+        val flat = reduceDynamicBlur || overlayOpen() || autoMixHold()
+        val ink = if (pageColor.luminance() > 0.179f) Color.Black else Color.White
+        val nativeGlass = artworkGlass != null && !flat
+        val surface = if (nativeGlass) artworkGlass!!.surface(shape, pageColor) else {
+            Modifier.glassFrost(hazeState, flat, pageColor)
+        }
         Box(
             modifier = Modifier
                 .padding(top = 8.dp)
                 .clip(shape)
-                .glassFrost(hazeState, flat = reduceDynamicBlur || overlayOpen() || autoMixHold())
+                .then(surface)
                 .clickable(role = Role.Button) {
                     val target = at ?: return@clickable
                     haptics.play(Haptic.Tap)
@@ -597,15 +606,7 @@ internal fun BestPartPill(
                 }
                 .semantics { contentDescription = description },
         ) {
-            // The star and ⋯ discs' own fill over the frost, so the three
-            // read as one material, then the rim over both.
-            Box(
-                Modifier
-                    .matchParentSize()
-                    .vibrantChrome(chrome)
-                    .background(discFill(chrome)),
-            )
-            Box(Modifier.matchParentSize().glassRim(shape))
+            if (!nativeGlass) Box(Modifier.matchParentSize().glassRim(shape))
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier.padding(start = 12.dp, end = 15.dp, top = 7.dp, bottom = 7.dp),
@@ -613,7 +614,7 @@ internal fun BestPartPill(
                 Icon(
                     imageVector = BitChordIcons.MusicNote,
                     contentDescription = null,
-                    tint = Color.White,
+                    tint = ink,
                     modifier = Modifier.size(15.dp),
                 )
                 Spacer(Modifier.width(6.dp))
@@ -621,7 +622,7 @@ internal fun BestPartPill(
                     text = label,
                     style = MaterialTheme.typography.labelLarge,
                     fontWeight = FontWeight.W700,
-                    color = Color.White,
+                    color = ink,
                     maxLines = 1,
                 )
             }
@@ -637,11 +638,6 @@ private const val HEARD_WINDOW_MS = 20_000L
 
 private const val BEST_PART_FADE_MS = 280
 
-/** Thinner than the menu's slab, so the glass reads as glass over the artwork. */
-private const val GLASS_SLAB_ALPHA = 0.38f
-
-/** The slab alone, with no blur under it, thick enough to hold the glyph on any cover. */
-private const val GLASS_FLAT_ALPHA = 0.72f
 
 /**
  * Previous, play/pause, next.
@@ -704,7 +700,7 @@ internal fun TransportRow(
             // would shunt everything below it on every load.
             Box(Modifier.size(playTouch), contentAlignment = Alignment.Center) {
                 CircularProgressIndicator(
-                    color = Color.White,
+                    color = LocalPlayerInk.current,
                     strokeWidth = 3.dp,
                     modifier = Modifier.size(if (compact) 30.dp else 38.dp),
                 )
@@ -769,8 +765,8 @@ internal fun VolumeRow(
             activeHeight = 10.dp,
             modifier = Modifier.weight(1f),
             vibrant = ink != null,
-            activeColor = ink?.active ?: Color.White.copy(alpha = 0.92f),
-            inactiveColor = ink?.inactive ?: Color.White.copy(alpha = 0.26f),
+            activeColor = ink?.active ?: LocalPlayerInk.current.copy(alpha = 0.92f),
+            inactiveColor = ink?.inactive ?: LocalPlayerInk.current.copy(alpha = 0.26f),
         )
         Spacer(Modifier.width(10.dp))
         Icon(
@@ -1077,8 +1073,8 @@ private fun QueuePlaybackPill(
 ) {
     // Both fills tint the live player backdrop, so they follow its palette and
     // transitions without extracting a second color or introducing a fixed accent.
-    val fill by animateColorAsState(Color.White.copy(alpha = if (active) 0.76f else 0.14f), label = "queuePillFill")
-    val ink by animateColorAsState(if (active) Color.Black.copy(alpha = 0.9f) else Color.White, label = "queuePillInk")
+    val fill by animateColorAsState(LocalPlayerInk.current.copy(alpha = if (active) 0.76f else 0.14f), label = "queuePillFill")
+    val ink by animateColorAsState(if (active) (if (LocalPlayerInk.current == Color.Black) Color.White else Color.Black).copy(alpha = 0.9f) else LocalPlayerInk.current, label = "queuePillInk")
     val haptics = rememberHaptics()
     val lastTap = remember { mutableLongStateOf(-tapWindowMs) }
     val interaction = remember { MutableInteractionSource() }
@@ -1257,7 +1253,7 @@ internal fun CircleGlyph(
             Icon(
                 imageVector = glyph,
                 contentDescription = contentDescription,
-                tint = Color.White,
+                tint = LocalPlayerInk.current,
                 modifier = Modifier.size(iconSize),
             )
         }
@@ -1268,11 +1264,12 @@ internal fun CircleGlyph(
  * The star and ⋯ discs' fill at [alpha]: under the blend, the ink at a few
  * times that strength, since a dodge laid on this thinly is next to nothing.
  */
+@Composable
 private fun discFill(chrome: Boolean, alpha: Float = CIRCLE_DISC_ALPHA): Color =
     if (chrome) {
         VibrantChromeInk.copy(alpha = (alpha * CIRCLE_DISC_DODGE_GAIN).coerceAtMost(1f))
     } else {
-        Color.White.copy(alpha = alpha)
+        LocalPlayerInk.current.copy(alpha = alpha)
     }
 
 /**
@@ -1297,12 +1294,14 @@ internal fun rememberAutoMixFrostHold(): () -> Boolean {
  * over it, which blur the player live themselves) and a missing [hazeState]
  * draw the slab alone, thicker, and blur nothing.
  */
-internal fun Modifier.glassFrost(hazeState: HazeState?, flat: Boolean): Modifier =
-    if (flat || hazeState == null) {
-        background(MenuFrostDark.copy(alpha = GLASS_FLAT_ALPHA))
+internal fun Modifier.glassFrost(hazeState: HazeState?, flat: Boolean, pageColor: Color): Modifier {
+    val tint = lerp(pageColor, Color.White, 0.12f)
+    return if (flat || hazeState == null) {
+        background(tint.copy(alpha = 0.55f))
     } else {
-        liveMenuFrost(hazeState, MenuFrostDark, alpha = GLASS_SLAB_ALPHA)
+        liveMenuFrost(hazeState, tint, alpha = 0.28f, blurRadius = 5.dp)
     }
+}
 
 /**
  * Glass's edge: a hairline rim, brighter along the top where the light would
@@ -1353,13 +1352,13 @@ internal fun TransportGlyph(
                     motion = skipMotion,
                     interactionSource = interactionSource,
                     enabled = enabled,
-                    tint = Color.White.copy(alpha = alpha),
+                    tint = LocalPlayerInk.current.copy(alpha = alpha),
                     glyphSize = size,
                     diameter = PLAYER_PRESS_CIRCLE_DIAMETER,
                 ) else if (playPauseMotion != null) Modifier.expandedPlayPausePressCircle(
                     motion = playPauseMotion,
                     interactionSource = interactionSource,
-                    tint = Color.White.copy(alpha = alpha),
+                    tint = LocalPlayerInk.current.copy(alpha = alpha),
                     glyphSize = size,
                     diameter = PLAYER_PRESS_CIRCLE_DIAMETER,
                 ) else Modifier,
@@ -1380,7 +1379,7 @@ internal fun TransportGlyph(
             PlayerSkipGlyph(
                 motion = skipMotion,
                 contentDescription = contentDescription,
-                tint = Color.White.copy(alpha = alpha),
+                tint = LocalPlayerInk.current.copy(alpha = alpha),
                 modifier = Modifier
                     .size(size)
                     .then(if (heightScale != 1f) Modifier.graphicsLayer { scaleY = heightScale } else Modifier),
@@ -1393,14 +1392,14 @@ internal fun TransportGlyph(
                 playPainter = painterResource(Res.drawable.ic_player_play),
                 pausePainter = painterResource(Res.drawable.ic_player_pause),
                 contentDescription = contentDescription,
-                tint = Color.White.copy(alpha = alpha),
+                tint = LocalPlayerInk.current.copy(alpha = alpha),
                 modifier = Modifier.size(size),
             )
         } else {
             Icon(
                 painter = painterResource(icon),
                 contentDescription = contentDescription,
-                tint = Color.White.copy(alpha = alpha),
+                tint = LocalPlayerInk.current.copy(alpha = alpha),
                 modifier = Modifier
                     .size(size)
                     .then(if (heightScale != 1f) Modifier.graphicsLayer { scaleY = heightScale } else Modifier),
@@ -1500,7 +1499,7 @@ private fun Pill(
         modifier = modifier
             .height(BOTTOM_ACTION_SIZE)
             .clip(CircleShape)
-            .background(Color.White.copy(alpha = 0.12f))
+            .background(LocalPlayerInk.current.copy(alpha = 0.12f))
             .animateContentSize(
                 animationSpec = spring(
                     dampingRatio = 0.82f,
@@ -1518,7 +1517,7 @@ private fun PillDivider() {
         Modifier
             .width(1.dp)
             .fillMaxHeight()
-            .background(Color.White.copy(alpha = 0.20f)),
+            .background(LocalPlayerInk.current.copy(alpha = 0.20f)),
     )
 }
 
@@ -1604,6 +1603,7 @@ private fun rememberOutputGlyph(): OutputGlyph {
     val watch by PlayerPlatform.host.watchOutput.collectAsStateWithLifecycle()
     val pcs by PlayerPlatform.host.connectOutputs.collectAsStateWithLifecycle()
     val pc = pcs.firstOrNull { it.active }
+    val networkSpeakers by PlayerPlatform.host.networkSpeakers.collectAsStateWithLifecycle()
     val active = rememberAudioOutputs().firstOrNull { it.isActive }
     return when {
         cast.connectedName != null -> OutputGlyph(Icons.Rounded.CastConnected, PILL_OUTPUT_WIDE_SIZE)
@@ -1612,6 +1612,7 @@ private fun rememberOutputGlyph(): OutputGlyph {
             if (pc.form == "desktop") Icons.Rounded.Computer else Icons.Rounded.Laptop,
             PILL_OUTPUT_WIDE_SIZE,
         )
+        networkSpeakers.any { it.active } -> OutputGlyph(vectorResource(Res.drawable.ic_output_speaker))
         else -> when (active?.kind) {
             // No active row is the phone too — the caption under the pill
             // says "This phone" in the same case. AirPlay rather than a phone:
@@ -1670,7 +1671,7 @@ private fun PillSegment(
             .height(BOTTOM_ACTION_SIZE)
             // Round the highlight and both fades, not inside them — see [CircleGlyph].
             .additiveChrome(chrome && !vibrant)
-            .background(if (highlighted) Color.White.copy(alpha = 0.14f) else Color.Transparent)
+            .background(if (highlighted) LocalPlayerInk.current.copy(alpha = 0.14f) else Color.Transparent)
             .clickable(
                 interactionSource = remember { MutableInteractionSource() },
                 indication = null,
@@ -1689,8 +1690,8 @@ private fun PillSegment(
         val tint = when {
             vibrant && chrome -> brightRowInk()
             !highlighted -> chromeWhite(0.75f)
-            chrome -> Color.White.copy(alpha = CHROME_FULL_ALPHA)
-            else -> Color.White
+            chrome -> LocalPlayerInk.current.copy(alpha = CHROME_FULL_ALPHA)
+            else -> LocalPlayerInk.current
         }
         Crossfade(
             targetState = loading,
@@ -1701,7 +1702,7 @@ private fun PillSegment(
             if (isLoading) {
                 CircularProgressIndicator(
                     modifier = Modifier.size(17.dp),
-                    color = Color.White,
+                    color = LocalPlayerInk.current,
                     strokeWidth = 2.dp,
                 )
             } else if (icon != null) {
@@ -1942,7 +1943,7 @@ internal fun BottomGlyph(
         val chrome = LocalPlayerChrome.current && !highlighted
         val tint = when {
             vibrant && chrome -> brightRowInk()
-            highlighted -> Color.White
+            highlighted -> LocalPlayerInk.current
             else -> chromeWhite(0.75f)
         }
         val glyphChrome = when {
@@ -2494,7 +2495,7 @@ private fun ShimmerText(
         ),
         label = "lossless-shimmer-progress",
     )
-    val tint = Color.White.copy(alpha = if (LocalPlayerChrome.current) CHROME_FULL_ALPHA else 1f)
+    val tint = LocalPlayerInk.current.copy(alpha = if (LocalPlayerChrome.current) CHROME_FULL_ALPHA else 1f)
     val baseColor = chromeWhite(baseAlpha)
     // The glyphs are laid out and drawn once, in the plain tint, and the moving
     // band is painted over them in the draw phase with SrcIn — which keeps the

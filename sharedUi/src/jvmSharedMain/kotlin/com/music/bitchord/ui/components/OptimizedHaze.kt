@@ -2,6 +2,7 @@ package com.music.bitchord.ui.components
 
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import dev.chrisbanes.haze.ExperimentalHazeApi
 import dev.chrisbanes.haze.HazeEffectScope
@@ -43,10 +44,10 @@ fun Modifier.optimizedHazeEffect(
  *
  * [fill] alone stands in where the blur can't be drawn.
  */
-fun menuFrost(fill: Color, alpha: Float = MENU_FROST_ALPHA): HazeStyle = HazeStyle(
+fun menuFrost(fill: Color, alpha: Float = MENU_FROST_ALPHA, blurRadius: Dp = 24.dp): HazeStyle = HazeStyle(
     backgroundColor = fill,
     tints = listOf(HazeTint(fill.copy(alpha = alpha))),
-    blurRadius = 24.dp,
+    blurRadius = blurRadius,
     noiseFactor = 0f,
     fallbackTint = HazeTint(fill),
 )
@@ -77,9 +78,10 @@ fun Modifier.liveMenuFrost(
     state: HazeState,
     fill: Color,
     alpha: Float = MENU_FROST_ALPHA,
+    blurRadius: Dp = 24.dp,
 ): Modifier =
-    optimizedHazeEffect(state = state, style = menuFrost(fill, alpha)) {
-        inputScale = HazeInputScale.Fixed(LIVE_FROST_INPUT_SCALE)
+    optimizedHazeEffect(state = state, style = menuFrost(fill, alpha, blurRadius)) {
+        inputScale = HazeInputScale.Fixed(if (blurRadius < 12.dp) 0.40f else LIVE_FROST_INPUT_SCALE)
         canDrawArea = { true }
     }
 

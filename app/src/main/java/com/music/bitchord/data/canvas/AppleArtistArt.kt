@@ -39,6 +39,8 @@ data class AppleArtistArt(
     val stillKeyColors: ArtworkKeyColors?,
     /** The colour Apple fills the artist's Play button with; absent for some artists. */
     val keyColor: Int?,
+    val essentialAlbumTitles: List<String> = emptyList(),
+    val essentialAlbumDescriptions: Map<String, String> = emptyMap(),
 )
 
 /** Apple's colours for this artist, in the form the palette takes. */
@@ -160,7 +162,8 @@ object AppleArtistArtRepository {
         val start = html.indexOf('>', marker) + 1
         val end = html.indexOf("</script>", start)
         if (start <= 0 || end < 0) return null
-        val header = findHeader(JSONObject(html.substring(start, end).let { "{\"d\":$it}" }).get("d"))
+        val data = JSONObject(html.substring(start, end).let { "{\"d\":$it}" }).get("d")
+        val header = findHeader(data)
             ?: return null
 
         // Absent for most artists: the key is there and null.
@@ -203,7 +206,29 @@ object AppleArtistArtRepository {
             accent = accent,
             stillKeyColors = stillKeyColors,
             keyColor = header.optString("keyColor").toArgb(),
+            essentialAlbumTitles = essentialAlbums(data).map { it.first },
+            essentialAlbumDescriptions = essentialAlbums(data).mapNotNull { (title, description) -> description?.let { com.music.bitchord.data.AppleCatalogue.matchKey(title) to it } }.toMap(),
         )
+    }
+
+    private fun essentialAlbums(node: Any?): List<Pair<String, String?>> {
+        when (node) {
+            is JSONObject -> {
+                if (node.optString("id").contains(".marker.Essentials-")) {
+                    val items = node.optJSONArray("items") ?: return emptyList()
+                    return (0 until items.length()).mapNotNull { index ->
+                        items.optJSONObject(index)?.optJSONObject("horizontalLockup")
+                            ?.let { lockup -> lockup.optString("title").takeIf { it.isNotBlank() }?.let { it to lockup.optString("subtitle").takeIf(String::isNotBlank) } }
+                    }
+                }
+                val keys = node.keys()
+                while (keys.hasNext()) essentialAlbums(node.opt(keys.next())).takeIf { it.isNotEmpty() }?.let { return it }
+            }
+            is JSONArray -> for (i in 0 until node.length()) {
+                essentialAlbums(node.opt(i)).takeIf { it.isNotEmpty() }?.let { return it }
+            }
+        }
+        return emptyList()
     }
 
     /** The first object anywhere in [node] that has an `artistLogo` key. */

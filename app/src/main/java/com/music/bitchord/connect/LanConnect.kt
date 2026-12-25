@@ -49,10 +49,12 @@ import io.ktor.websocket.Frame
 import io.ktor.websocket.close
 import io.ktor.websocket.readBytes
 import io.ktor.websocket.readText
+import java.net.ServerSocket
 import java.security.interfaces.ECPublicKey
 import java.util.concurrent.ConcurrentHashMap
 import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -153,6 +155,7 @@ object LanConnect {
     private val main = Handler(Looper.getMainLooper())
 
     private var server: EmbeddedServer<*, *>? = null
+    private var startJob: Job? = null
     private var port = 0
     private var nsdListener: NsdManager.RegistrationListener? = null
     private val sessions = ConcurrentHashMap<String, Session>()
@@ -240,6 +243,7 @@ object LanConnect {
     /** The output drawer's row for a desktop. Main thread. */
     fun selectPeer(id: String) {
         if (speaker?.peerId == id && speaker?.active == true) return
+        com.music.bitchord.playback.dlna.DlnaOutput.leave(resumeHere = true)
         // One speaker at a time: a receiver lets go first, and the desktop
         // picks the queue up from where the phone's player is.
         if (CastController.state.value.casting) CastController.disconnect(resumeHere = false)
@@ -416,56 +420,77 @@ object LanConnect {
     // ---- Server ---------------------------------------------------------------------
 
     private fun start() {
-        if (server != null) return
+        if (server != null || startJob?.isActive == true) return
         _enabled.value = true
-        scope.launch {
-            // The default port only if nothing holds it — another BitChord on
-            // this phone, say the installed build beside a dev one. CIO binds
-            // in a coroutine of its own after start() returns, so a taken port
-            // never reaches the runCatching below: it crashed the app instead
-            // of falling back to a port of the system's choosing.
-            val candidates = listOf(ConnectProtocol.DEFAULT_PORT).filter(::portFree) + 0
-            val started = candidates.firstNotNullOfOrNull { candidate ->
-                runCatching {
-                    embeddedServer(CIO, port = candidate, host = "0.0.0.0") {
-                        install(WebSockets) {
-                            pingPeriod = 10.seconds
-                            timeout = 25.seconds
-                            maxFrameSize = 2L * 1024 * 1024
+        startJob = scope.launch {
+            // Development builds can coexist with the installed app. Production
+            // keeps the well-known port when available for direct desktop connections.
+            val candidates = if (BuildConfig.FLAVOR == "dev") listOf(0)
+            else listOf(ConnectProtocol.DEFAULT_PORT, 0)
+            for (candidate in candidates) {
+                if (candidate != 0 && !portAvailable(candidate)) continue
+                if (!isActive) return@launch
+                // CIO binds asynchronously. Its accept coroutine may report a bind
+                // failure outside start(), so supervise that server independently.
+                val listenerScope = CoroutineScope(SupervisorJob() + Dispatchers.IO +
+                    CoroutineExceptionHandler { _, error -> Log.w(TAG, "listener failed", error) })
+                val listener = listenerScope.embeddedServer(CIO, port = candidate, host = "0.0.0.0") {
+                    install(WebSockets) {
+                        pingPeriod = 10.seconds
+                        timeout = 25.seconds
+                        maxFrameSize = 2L * 1024 * 1024
+                    }
+                    routing {
+                        webSocket(ConnectProtocol.PATH) {
+                            runCatching { handle(this) }
+                                .onFailure { if (it is kotlinx.coroutines.CancellationException) throw it else Log.d(TAG, "session ended: ${it.message}") }
                         }
-                        routing {
-                            webSocket(ConnectProtocol.PATH) {
-                                // A desktop scanning the network says hello and hangs up;
-                                // a dropped link mid-handshake is not worth a stack trace.
-                                runCatching { handle(this) }
-                                    .onFailure { if (it is kotlinx.coroutines.CancellationException) throw it else Log.d(TAG, "session ended: ${it.message}") }
-                            }
+                    }
+                }
+                var published = false
+                try {
+                    listener.startSuspend(wait = false)
+                    val boundPort = withTimeoutOrNull(5_000) {
+                        listener.engine.resolvedConnectors().firstOrNull()?.port
+                    } ?: continue
+                    withContext(Dispatchers.Main) {
+                        if (_enabled.value) {
+                            server = listener
+                            port = boundPort
+                            published = true
+                            Log.i(TAG, "listening on $port")
+                            registerNsd()
                         }
-                    }.also { it.start(wait = false) }
-                }.onFailure { Log.w(TAG, "port $candidate: ${it.message}") }.getOrNull()
+                    }
+                    if (published) return@launch
+                } catch (e: kotlinx.coroutines.CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    Log.w(TAG, "port $candidate: ${e.message}")
+                } finally {
+                    if (!published) {
+                        listenerScope.coroutineContext[Job]?.cancel()
+                        runCatching { listener.stop(0, 500) }
+                    }
+                }
             }
-            if (started == null) {
-                _enabled.value = false
-                return@launch
-            }
-            server = started
-            port = started.engine.resolvedConnectors().firstOrNull()?.port ?: ConnectProtocol.DEFAULT_PORT
-            Log.i(TAG, "listening on $port")
-            withContext(Dispatchers.Main) { registerNsd() }
+            _enabled.value = false
         }
     }
 
-    /** Whether [port] can be listened on right now. */
-    private fun portFree(port: Int): Boolean = runCatching {
-        java.net.ServerSocket().use { it.bind(java.net.InetSocketAddress(port)) }
-    }.isSuccess
+    private fun portAvailable(port: Int): Boolean = runCatching {
+        ServerSocket(port).use { true }
+    }.getOrDefault(false)
 
     private fun stop() {
         _enabled.value = false
+        startJob?.cancel()
+        startJob = null
         unregisterNsd()
         sessions.values.forEach { it.close("off") }
         val s = server
         server = null
+        port = 0
         scope.launch { s?.stop(500, 1500) }
         main.post { leavePeer(resumeHere = false) }
     }
@@ -740,6 +765,7 @@ object LanConnect {
 
     /** A desktop handing its music to this phone. */
     private fun receiveLoad(from: String, load: Load) {
+        com.music.bitchord.playback.dlna.DlnaOutput.leave(resumeHere = false)
         if (speaker?.active == true) speaker?.stop(resumeHere = false)
         if (CastController.state.value.casting) CastController.disconnect(resumeHere = false)
         if (WearBridge.watchOutput.value.active) WearBridge.leaveWatchOutput()

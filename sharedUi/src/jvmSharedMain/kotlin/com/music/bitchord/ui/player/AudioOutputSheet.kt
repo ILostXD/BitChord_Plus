@@ -95,8 +95,13 @@ internal fun AudioOutputSheet(
     val cast by PlayerPlatform.host.castState.collectAsStateWithLifecycle()
     val watch by PlayerPlatform.host.watchOutput.collectAsStateWithLifecycle()
     val pcs by PlayerPlatform.host.connectOutputs.collectAsStateWithLifecycle()
+    val networkSpeakers by PlayerPlatform.host.networkSpeakers.collectAsStateWithLifecycle()
+    val searchingNetworkSpeakers by PlayerPlatform.host.networkSpeakerSearch.collectAsStateWithLifecycle()
     // A watch comes and goes; ask again each time the drawer opens.
-    LaunchedEffect(Unit) { PlayerPlatform.host.refreshWatchOutput() }
+    LaunchedEffect(Unit) {
+        PlayerPlatform.host.refreshWatchOutput()
+        PlayerPlatform.host.refreshNetworkSpeakers()
+    }
 
     PlayerDrawer(
         hazeState = hazeState,
@@ -130,6 +135,16 @@ internal fun AudioOutputSheet(
             // BitChord on a PC on this network, by the PC's own name.
             pcs.forEach { pc ->
                 ConnectRow(pc = pc, onClick = { PlayerPlatform.host.selectConnectOutput(pc.id) })
+            }
+            if (PlayerPlatform.host.networkSpeakersSupported && networkSpeakers.isEmpty()) {
+                RemoteRow(Icons.Rounded.Speaker, "DLNA / UPnP",
+                    if (searchingNetworkSpeakers) "Searching for network speakers…" else "No speakers found · Tap to search again",
+                    false, onClick = { PlayerPlatform.host.refreshNetworkSpeakers() })
+            }
+            networkSpeakers.forEach { speaker ->
+                RemoteRow(Icons.Rounded.Speaker, speaker.name,
+                    if (speaker.active) stringResource(Res.string.audio_output_playing) else "DLNA / UPnP",
+                    speaker.active, onClick = { PlayerPlatform.host.selectNetworkSpeaker(speaker.id) })
             }
             if (cast.supported) CastRow(cast = cast, onClick = onOpenCast)
         }

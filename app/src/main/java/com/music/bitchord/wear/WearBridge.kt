@@ -875,6 +875,7 @@ internal class WatchSpeaker(
 
     fun start() {
         if (active) return
+        com.music.bitchord.playback.dlna.DlnaOutput.leave(resumeHere = true)
         val player = localPlayer() ?: return
         if (player.mediaItemCount == 0) return
         active = true

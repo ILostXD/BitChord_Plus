@@ -1,5 +1,6 @@
 package com.music.bitchord.ui.player
 
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
@@ -233,16 +234,20 @@ suspend fun prefetchAutoMixArtwork(
 fun FullArtworkBlurBackdrop(
     image: ImageBitmap?,
     modifier: Modifier = Modifier,
+    /** A light cover: the blur is shown as it is, for black ink. */
+    light: Boolean = false,
 ) {
-    FullArtworkBlurBackdrop(image, modifier, mix = null, currentIsOutgoing = false)
+    FullArtworkBlurBackdrop(image, modifier, mix = null, currentIsOutgoing = false, light = light)
 }
 
 @Composable
 internal fun FullArtworkBlurBackdrop(
     image: ImageBitmap?, modifier: Modifier, mix: AutoMixAmbientMix?, currentIsOutgoing: Boolean,
     immediate: Boolean = false,
+    light: Boolean = false,
 ) {
-    Box(modifier = modifier.fillMaxSize().background(FallbackBackdrop)) {
+    val shade = animateFloatAsState(if (light) 0f else 1f, label = "blurShade")
+    Box(modifier = modifier.fillMaxSize().background(if (light) LightFallbackBackdrop else FallbackBackdrop)) {
         val history = remember { BlurLayers() }
         val heldTarget = remember(mix) {
             if (mix == null) null else history.target ?: cachedFullArtworkBlur(mix.outgoingUrl)
@@ -263,10 +268,11 @@ internal fun FullArtworkBlurBackdrop(
             }
         }
 
-        // Everything on this is white: the lyrics, the queue and the main
-        // player's controls. Preserve the cover's colour and layout, but keep
-        // bright sleeves from lowering contrast.
-        Canvas(Modifier.fillMaxSize()) { drawRect(brush = FullArtworkScrim) }
+        // Under white ink, keep bright sleeves from lowering contrast. A light
+        // cover takes black ink instead, and no shade.
+        Canvas(Modifier.fillMaxSize()) {
+            drawRect(brush = FullArtworkScrim, alpha = shade.value)
+        }
     }
 }
 
@@ -446,7 +452,9 @@ internal fun ArtworkMeshBackdrop(
      * them, so the backdrop keeps up with the clip rather than trailing it.
      */
     live: Boolean = false,
+    light: Boolean = false,
 ) {
+    val shade = animateFloatAsState(if (light) 0f else 1f, label = "meshShade")
     val reduceAnimation by PlayerSettings.reduceAnimation.collectAsStateWithLifecycle()
     val following by rememberUpdatedState(live)
 
@@ -522,7 +530,7 @@ internal fun ArtworkMeshBackdrop(
             .fillMaxSize()
             // A flat opaque floor: the player is a sheet with the app's own pages
             // behind it, and every pixel here has to be opaque.
-            .background(fallback),
+            .background(if (light) LightFallbackBackdrop else fallback),
     ) {
         val seamY = seam().toPx().coerceIn(0f, size.height)
         if (outgoing != null && mix != null) {
@@ -551,6 +559,7 @@ internal fun ArtworkMeshBackdrop(
                     Color.Black.copy(alpha = 0.30f),
                 ),
             ),
+            alpha = shade.value,
         )
     }
 }
@@ -631,6 +640,7 @@ private val FullArtworkScrim = Brush.verticalGradient(
 
 /** Drawn only until an artwork has been read — never a colour anyone chose. */
 private val FallbackBackdrop = Color(0xFF121212)
+private val LightFallbackBackdrop = Color(0xFFDDDDDD)
 
 /** A screen cannot recover detail discarded here; small is the performance feature. */
 private const val FULL_BLUR_SOURCE_PX = 128

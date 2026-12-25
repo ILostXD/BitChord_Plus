@@ -219,14 +219,49 @@ object AppleMusicCanvas {
                 releaseDate = attributes["releaseDate"]?.jsonPrimitive?.contentOrNull,
                 lossless = "lossless" in traits || "hi-res-lossless" in traits,
                 hiRes = "hi-res-lossless" in traits,
-                bgColor = attributes["artwork"]?.jsonObject?.get("bgColor")?.jsonPrimitive?.contentOrNull
-                    ?.takeIf { it.length == 6 }?.toIntOrNull(16),
+                bgColor = bgColor(attributes),
                 recordLabel = attributes["recordLabel"]?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() },
                 trackDiscs = best["id"]?.jsonPrimitive?.contentOrNull?.let { id -> trackDiscs(id, bearer) }.orEmpty(),
             )
         }
         albumInfoCache[key] = java.util.Optional.ofNullable(info)
         return info
+    }
+
+    private fun bgColor(attributes: JsonObject): Int? =
+        attributes["artwork"]?.jsonObject?.get("bgColor")?.jsonPrimitive?.contentOrNull
+            ?.takeIf { it.length == 6 }?.toIntOrNull(16)
+
+    private val songColorCache = java.util.concurrent.ConcurrentHashMap<String, java.util.Optional<Int>>()
+
+    /**
+     * Apple's background colour for a song's cover: its album's when the album is
+     * named, so the player and that album's page agree, else the song's own.
+     */
+    fun coverColor(title: String, artist: String, album: String?): Int? {
+        if (album != null) albumInfo(album, artist)?.bgColor?.let { return it }
+        val key = "${title.lowercase(Locale.ROOT)}|${artist.lowercase(Locale.ROOT)}"
+        songColorCache[key]?.let { return it.orElse(null) }
+        val bearer = token() ?: return null
+        val url = "$AMP/$storefront/search".toHttpUrl().newBuilder()
+            .addQueryParameter("term", "$artist $title")
+            .addQueryParameter("types", "songs")
+            .addQueryParameter("limit", "10")
+            .build()
+            .toString()
+        val body = get(url, bearer) ?: return null
+        val hits = runCatching {
+            json.parseToJsonElement(body).jsonObject["results"]?.jsonObject
+                ?.get("songs")?.jsonObject?.get("data")?.jsonArray
+        }.getOrNull() ?: return null
+        val best = hits.mapNotNull { hit ->
+            val record = hit as? JsonObject ?: return@mapNotNull null
+            val score = score(record, title, artist, album) ?: return@mapNotNull null
+            (score to record).takeIf { score >= MIN_SCORE }
+        }.maxByOrNull { it.first }?.second
+        val color = best?.get("attributes")?.jsonObject?.let(::bgColor)
+        songColorCache[key] = java.util.Optional.ofNullable(color)
+        return color
     }
 
     /** An album's tracks as (name, disc number); empty when it is a single disc or unreadable. */

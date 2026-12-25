@@ -345,6 +345,7 @@ fun SettingsScreen(
     val hideRecents by AppSettings.hideRecents.collectAsStateWithLifecycle()
     val hideUpcoming by AppSettings.hideUpcoming.collectAsStateWithLifecycle()
     val hideHomeVideos by AppSettings.hideHomeVideos.collectAsStateWithLifecycle()
+    val filterAiMusic by AppSettings.filterAiMusic.collectAsStateWithLifecycle()
     val hideTopPicks by AppSettings.hideTopPicks.collectAsStateWithLifecycle()
     val homeSpeedDial by AppSettings.homeSpeedDial.collectAsStateWithLifecycle()
     val hideHomeChips by AppSettings.hideHomeChips.collectAsStateWithLifecycle()
@@ -1285,6 +1286,16 @@ fun SettingsScreen(
                         )
                     },
                     onClick = { AppSettings.setHideHomeVideos(!hideHomeVideos) },
+                )
+            }
+            val aiFilterTitle = stringResource(R.string.filter_ai_music)
+            row(aiFilterTitle, "AI", "generated", "recommendations", "autoplay") {
+                SettingsRow(
+                    icon = SfIcons.VisibilityOff,
+                    title = aiFilterTitle,
+                    subtitle = stringResource(R.string.filter_ai_music_subtitle),
+                    trailing = { IosSwitch(checked = filterAiMusic, onCheckedChange = AppSettings::setFilterAiMusic) },
+                    onClick = { AppSettings.setFilterAiMusic(!filterAiMusic) },
                 )
             }
             val hideTopPicksTitle = stringResource(R.string.hide_top_picks)

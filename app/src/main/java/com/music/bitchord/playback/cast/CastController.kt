@@ -216,6 +216,7 @@ object CastController {
     }
 
     private fun began(session: CastSession, resumed: Boolean) {
+        com.music.bitchord.playback.dlna.DlnaOutput.leave(resumeHere = true)
         watch(session)
         update {
             it.copy(

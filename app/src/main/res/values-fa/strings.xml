@@ -1545,4 +1545,7 @@
     <string name="smart_track_buffering_subtitle">ذخیره موقت کل آهنگ برای جلوگیری از قطع پخش. فضای ذخیره‌سازی و داده بیشتری مصرف می‌کند</string>
     <string name="connect_download_pc">دانلود BitChord برای رایانه</string>
     <string name="connect_download_pc_subtitle">برنامهٔ دسکتاپ، رایگان در GitHub</string>
+    <string name="essential_albums">آلبوم‌های ضروری</string>
+    <string name="filter_ai_music">Filter AI-generated music</string>
+    <string name="filter_ai_music_subtitle">Hide identified and community-reported AI artists from recommendations and autoplay.</string>
 </resources>

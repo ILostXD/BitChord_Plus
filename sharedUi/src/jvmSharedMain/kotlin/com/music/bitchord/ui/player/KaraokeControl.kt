@@ -148,7 +148,7 @@ internal fun KaraokeControl(enabled: Boolean = true, onTouch: () -> Unit = {}) {
     val tint = when {
         !enabled || unsupported -> chromeWhite(0.42f)
         on && status != KaraokeStatus.Singing && !preparing -> chromeWhite(0.42f)
-        on -> Color.White.copy(alpha = if (chrome) CHROME_FULL_ALPHA else 1f)
+        on -> LocalPlayerInk.current.copy(alpha = if (chrome) CHROME_FULL_ALPHA else 1f)
         else -> chromeWhite(0.78f)
     }
     val description = when {
@@ -169,7 +169,7 @@ internal fun KaraokeControl(enabled: Boolean = true, onTouch: () -> Unit = {}) {
             .size(DISC)
             .clip(CircleShape)
             .additiveChrome(chrome)
-            .background(Color.White.copy(alpha = discAlpha))
+            .background(LocalPlayerInk.current.copy(alpha = discAlpha))
             .clickable(
                 enabled = enabled,
                 interactionSource = remember { MutableInteractionSource() },
@@ -217,7 +217,7 @@ private fun StemColumn(stems: Boolean, note: String?, onTouch: () -> Unit) {
         if (note != null) {
             Text(
                 note,
-                color = Color.White.copy(alpha = 0.78f),
+                color = LocalPlayerInk.current.copy(alpha = 0.78f),
                 fontSize = 12.sp,
                 lineHeight = 16.sp,
                 textAlign = TextAlign.End,
@@ -267,7 +267,7 @@ private fun StemRow(stem: KaraokeStem, saved: Float, onChange: (Float) -> Unit) 
             modifier = Modifier
                 .size(DISC)
                 .clip(CircleShape)
-                .background(Color.White.copy(alpha = if (muted) 0.12f else 0.26f))
+                .background(LocalPlayerInk.current.copy(alpha = if (muted) 0.12f else 0.26f))
                 .clickable(
                     interactionSource = remember { MutableInteractionSource() },
                     indication = null,
@@ -286,7 +286,7 @@ private fun StemRow(stem: KaraokeStem, saved: Float, onChange: (Float) -> Unit) 
             Icon(
                 stem.icon,
                 contentDescription = null,
-                tint = Color.White.copy(alpha = if (muted) 0.45f else 1f),
+                tint = LocalPlayerInk.current.copy(alpha = if (muted) 0.45f else 1f),
                 modifier = Modifier.size(19.dp),
             )
         }

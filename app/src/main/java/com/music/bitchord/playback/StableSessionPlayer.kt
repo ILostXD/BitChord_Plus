@@ -153,7 +153,7 @@ internal class StableSessionPlayer(
             .setDeviceVolume(p.deviceVolume)
             .setIsDeviceMuted(p.isDeviceMuted)
             .setPlaylist(
-                if (timeline.isEmpty) timeline else QueueOrderTimeline(timeline, artwork, p.currentMediaItemIndex),
+                if (timeline.isEmpty) timeline else QueueOrderTimeline(timeline, artwork, p.currentMediaItemIndex, p.duration),
                 p.currentTracks,
                 artwork(p.mediaMetadata),
             )
@@ -371,7 +371,15 @@ internal class QueueOrderTimeline(
      * reads the playing one's, so that is the one change left, once a track.
      */
     private val current: Int = C.INDEX_UNSET,
+    /**
+     * The delegate's own length for the playing track. A Cast or DLNA speaker knows it while the
+     * phone's idle player does not, and the seek bar reads the window, not `getDuration()`.
+     */
+    private val currentDurationMs: Long = C.TIME_UNSET,
 ) : ForwardingTimeline(timeline) {
+    private val currentDurationUs: Long
+        get() = if (currentDurationMs > 0) currentDurationMs * 1000 else C.TIME_UNSET
+
     private fun hidden(windowIndex: Int, placeholder: Boolean) =
         current != C.INDEX_UNSET && (placeholder || windowIndex > current)
 
@@ -387,6 +395,11 @@ internal class QueueOrderTimeline(
             window.isDynamic = true
             window.isPlaceholder = true
         }
+        // After the placeholder rule: a speaker's track was never loaded on the phone at all.
+        if (windowIndex == current && window.durationUs == C.TIME_UNSET && currentDurationUs != C.TIME_UNSET) {
+            window.durationUs = currentDurationUs
+            window.isSeekable = true
+        }
         return window
     }
 
@@ -397,6 +410,9 @@ internal class QueueOrderTimeline(
             period.durationUs = C.TIME_UNSET
             period.positionInWindowUs = 0L
             period.isPlaceholder = true
+        }
+        if (period.windowIndex == current && period.durationUs == C.TIME_UNSET) {
+            period.durationUs = currentDurationUs
         }
         return period
     }

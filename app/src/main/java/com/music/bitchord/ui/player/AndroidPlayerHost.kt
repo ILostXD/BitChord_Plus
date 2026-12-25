@@ -1,5 +1,12 @@
 package com.music.bitchord.ui.player
 
+import com.music.bitchord.ui.screens.primaryArtist
+import com.music.bitchord.ui.theme.ArtworkKeyColors
+import com.music.bitchord.data.canvas.AppleMusicCanvas
+import kotlinx.coroutines.withContext
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.LaunchedEffect
 import com.music.bitchord.wear.WearBridge
 import com.music.bitchord.connect.LanConnect
 import android.content.Context
@@ -13,6 +20,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.foundation.shape.CornerBasedShape
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -31,11 +39,17 @@ import com.music.bitchord.playback.AutoMixVisualFeed
 import com.music.bitchord.playback.audio.bitperfect.BitPerfectOutput
 import com.music.bitchord.playback.audio.bitperfect.DacVolume
 import com.music.bitchord.playback.cast.CastController
+import com.music.bitchord.playback.dlna.DlnaOutput
 import com.music.bitchord.ui.components.backdrop.backdrops.SnapshotBackdrop
 import com.music.bitchord.ui.components.backdrop.backdrops.rememberSnapshotBackdrop
 import com.music.bitchord.ui.components.backdrop.backdrops.snapshotBackdropSource
 import com.music.bitchord.ui.components.isGlassSupported
 import com.music.bitchord.ui.components.menuBackdropFrost
+import com.music.bitchord.ui.components.LocalLiquidGlassEnabled
+import com.music.bitchord.ui.components.liquidGlass
+import com.music.bitchord.ui.components.backdrop.backdrops.LayerBackdrop
+import com.music.bitchord.ui.components.backdrop.backdrops.rememberLayerBackdrop
+import com.music.bitchord.ui.components.backdrop.backdrops.layerBackdrop
 import dev.chrisbanes.haze.HazeState
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -184,9 +198,10 @@ class AndroidPlayerHost(context: Context) : PlayerHost {
         val cast by CastController.state.collectAsStateWithLifecycle()
         val watch by WearBridge.watchOutput.collectAsStateWithLifecycle()
         val pc by LanConnect.speakerPeer.collectAsStateWithLifecycle()
+        val dlna by DlnaOutput.state.collectAsStateWithLifecycle()
         // While a receiver is the speaker no output of this phone is the one
         // playing, so none of them is lit; the Cast, watch or PC row is.
-        return if (cast.casting || watch.active || pc != null) outputs.map { it.copy(isActive = false) } else outputs
+        return if (cast.casting || watch.active || pc != null || dlna.active) outputs.map { it.copy(isActive = false) } else outputs
     }
 
     @Composable
@@ -199,6 +214,7 @@ class AndroidPlayerHost(context: Context) : PlayerHost {
         AudioRouting.select(id)
         WearBridge.leaveWatchOutput()
         LanConnect.leavePeer(resumeHere = true)
+        DlnaOutput.leave(resumeHere = true)
     }
 
     override val connectOutputs: StateFlow<List<ConnectOutputUi>> by lazy {
@@ -215,7 +231,26 @@ class AndroidPlayerHost(context: Context) : PlayerHost {
         }.stateIn(scope, SharingStarted.Eagerly, emptyList())
     }
 
-    override fun selectConnectOutput(id: String) = LanConnect.selectPeer(id)
+    override fun selectConnectOutput(id: String) {
+        DlnaOutput.leave(resumeHere = true)
+        LanConnect.selectPeer(id)
+    }
+
+    override val networkSpeakers by lazy {
+        DlnaOutput.state.map { state -> state.devices.map { NetworkSpeakerUi(it.id, it.name, it.id == state.activeId) } }
+            .stateIn(scope, SharingStarted.Eagerly, emptyList())
+    }
+    override val networkSpeakersSupported = true
+    override val networkSpeakerSearch by lazy {
+        DlnaOutput.state.map { it.searching }.stateIn(scope, SharingStarted.Eagerly, false)
+    }
+    override fun refreshNetworkSpeakers() = DlnaOutput.refresh()
+    override fun selectNetworkSpeaker(id: String) {
+        if (CastController.state.value.casting) CastController.disconnect(resumeHere = true)
+        LanConnect.leavePeer(resumeHere = true)
+        WearBridge.leaveWatchOutput()
+        DlnaOutput.select(id)
+    }
 
     override val watchOutput: StateFlow<WatchOutputUi> by lazy {
         WearBridge.watchOutput
@@ -230,6 +265,7 @@ class AndroidPlayerHost(context: Context) : PlayerHost {
         // watch picks the queue up from where the phone's player is.
         if (CastController.state.value.casting) CastController.disconnect(resumeHere = false)
         LanConnect.leavePeer(resumeHere = false)
+        DlnaOutput.leave(resumeHere = true)
         WearBridge.selectWatchOutput()
     }
 
@@ -293,6 +329,31 @@ class AndroidPlayerHost(context: Context) : PlayerHost {
             onDismiss = onDismiss,
             isPlaying = isPlaying,
         )
+
+    @Composable
+    override fun rememberCoverKeyColors(song: Song): ArtworkKeyColors? {
+        val album = song.albumName?.takeIf { it.isNotBlank() }
+        // Keyed on the album, so the next track of the same record keeps its colour.
+        var colors by remember(album ?: song.title, song.artist) { mutableStateOf<ArtworkKeyColors?>(null) }
+        LaunchedEffect(album ?: song.title, song.artist) {
+            val rgb = withContext(Dispatchers.IO) {
+                runCatching {
+                    AppleMusicCanvas.coverColor(song.title, song.artist, album)
+                        ?: primaryArtist(song.artist)?.let { AppleMusicCanvas.coverColor(song.title, it, album) }
+                }.getOrNull()
+            } ?: return@LaunchedEffect
+            val color = Color(0xFF000000.toInt() or rgb)
+            colors = ArtworkKeyColors(background = color, accent = color)
+        }
+        return colors
+    }
+
+    @Composable
+    override fun rememberArtworkGlass(): PlayerArtworkGlass? {
+        if (!isGlassSupported() || !LocalLiquidGlassEnabled.current) return null
+        val backdrop = rememberLayerBackdrop()
+        return remember(backdrop) { AndroidPlayerArtworkGlass(backdrop) }
+    }
 
     // The ⋯ menu's own material: a still of the player, blurred under each
     // panel exactly as [menuBackdropFrost] blurs it under the menu. Below
@@ -379,12 +440,14 @@ private class CastAwareVolume(
             else -> phone
         }
     }
+        .combine(DlnaOutput.state) { level, dlna -> if (dlna.active) dlna.volume else level }
         .stateIn(scope, SharingStarted.Eagerly, system.level.value)
 
     override fun set(level: Float) {
         when {
             CastController.state.value.casting -> CastController.setVolume(level)
             LanConnect.speakerPeer.value != null -> LanConnect.setPeerVolume(level)
+            DlnaOutput.state.value.active -> DlnaOutput.setVolume(level)
             WearBridge.watchOutput.value.active -> WearBridge.setWatchVolume(level)
             DacVolume.level.value != null -> DacVolume.set(level)
             else -> system.set(level)
@@ -463,5 +526,18 @@ private class BackdropPlayerFrost(private val backdrop: SnapshotBackdrop) : Play
 
     override fun release() = backdrop.release()
 
+    @Composable
     override fun Modifier.frostPanel(shape: Shape, fill: Color): Modifier = menuBackdropFrost(backdrop, shape, fill)
+}
+
+private class AndroidPlayerArtworkGlass(private val backdrop: LayerBackdrop) : PlayerArtworkGlass {
+    @Composable
+    override fun source(): Modifier = Modifier.layerBackdrop(backdrop)
+
+    @Composable
+    override fun surface(shape: CornerBasedShape, pageColor: Color): Modifier = Modifier.liquidGlass(
+        shape = shape,
+        adaptivePageColor = pageColor,
+        backdropOverride = backdrop,
+    )
 }

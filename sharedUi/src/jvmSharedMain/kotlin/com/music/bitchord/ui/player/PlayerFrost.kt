@@ -55,6 +55,7 @@ interface PlayerFrost {
      * Paints this — a drawer, a popup card — in [shape], with what
      * [frostSource]'s still under it blurred, under [fill].
      */
+    @Composable
     fun Modifier.frostPanel(shape: Shape, fill: Color): Modifier
 }
 
@@ -80,6 +81,7 @@ internal fun FrostedPlayerFrame(
     modifier: Modifier,
     /** [LocalPlayerChrome] for the player, not for what is drawn over it. */
     chrome: Boolean,
+    ink: Color = Color.White,
     /** [LocalChromeSoftened], alongside [chrome]. */
     softened: Boolean = false,
     frost: PlayerFrost?,
@@ -108,6 +110,7 @@ internal fun FrostedPlayerFrame(
         Box(Modifier.fillMaxSize().then(source)) {
             CompositionLocalProvider(
                 LocalPlayerChrome provides chrome,
+                LocalPlayerInk provides ink,
                 LocalChromeSoftened provides softened,
                 content = content,
             )

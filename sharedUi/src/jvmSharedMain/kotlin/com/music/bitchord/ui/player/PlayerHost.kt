@@ -1,7 +1,10 @@
 package com.music.bitchord.ui.player
 
+import com.music.bitchord.ui.theme.ArtworkKeyColors
+import androidx.compose.foundation.shape.CornerBasedShape
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.unit.IntSize
@@ -21,6 +24,13 @@ import com.music.bitchord.playback.AutoMixVisualState
 import dev.chrisbanes.haze.HazeState
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+
+interface PlayerArtworkGlass {
+    @Composable
+    fun source(): Modifier
+    @Composable
+    fun surface(shape: CornerBasedShape, pageColor: Color): Modifier
+}
 
 /**
  * Everything the player takes from the application it is drawn in.
@@ -166,6 +176,11 @@ interface PlayerHost {
      * no such thing.
      */
     val connectOutputs: StateFlow<List<ConnectOutputUi>> get() = NoConnect
+    val networkSpeakers: StateFlow<List<NetworkSpeakerUi>> get() = NoNetworkSpeakers
+    val networkSpeakersSupported: Boolean get() = false
+    val networkSpeakerSearch: StateFlow<Boolean> get() = NoNetworkSearch
+    fun refreshNetworkSpeakers() = Unit
+    fun selectNetworkSpeaker(id: String) = Unit
 
     /** Make that PC the speaker. */
     fun selectConnectOutput(id: String) = Unit
@@ -181,6 +196,14 @@ interface PlayerHost {
      */
     @Composable
     fun rememberPlayerFrost(): PlayerFrost? = null
+
+    /** A live glass surface sampling only the artwork below its controls. */
+    @Composable
+    fun rememberArtworkGlass(): PlayerArtworkGlass? = null
+
+    /** Apple Music's published colour for the song's cover; null until or unless known. */
+    @Composable
+    fun rememberCoverKeyColors(song: Song): ArtworkKeyColors? = null
 
     /**
      * Whether lines can be put on a share card here. False hides the pick mode
@@ -238,6 +261,10 @@ internal fun MusicVideoSurface(
 
 private val NoWatch = MutableStateFlow(WatchOutputUi())
 private val NoConnect = MutableStateFlow(emptyList<ConnectOutputUi>())
+private val NoNetworkSearch = MutableStateFlow(false)
+private val NoNetworkSpeakers = MutableStateFlow(emptyList<NetworkSpeakerUi>())
+
+data class NetworkSpeakerUi(val id: String, val name: String, val active: Boolean)
 
 /** A PC running BitChord, as the output drawer draws it. */
 data class ConnectOutputUi(
@@ -482,6 +509,7 @@ class CanvasVideoSpec(
     val onResumed: () -> Unit,
     val nowPlaying: Boolean = false,
     val organicReveal: CanvasOrganicReveal? = null,
+    val artistBackdropBlur: Boolean = false,
 )
 
 /** Audio-clock coverage, independent of the video slot's presentation alpha. */
@@ -549,6 +577,7 @@ fun CanvasArtworkPlayer(
     nowPlaying: Boolean = false,
     /** Optional spatial reveal for a compatible incoming slot. */
     organicReveal: CanvasOrganicReveal? = null,
+    artistBackdropBlur: Boolean = false,
 ) {
     PlayerPlatform.host.CanvasVideo(
         CanvasVideoSpec(
@@ -576,6 +605,7 @@ fun CanvasArtworkPlayer(
             onResumed = onResumed,
             nowPlaying = nowPlaying,
             organicReveal = organicReveal,
+            artistBackdropBlur = artistBackdropBlur,
         ),
         modifier,
     )

@@ -488,6 +488,7 @@ data class ShelfItem(
     val isVideo: Boolean = false,
     /** A small check over the cover's corner: this is already saved (a Pre-Saved release). */
     val badge: Boolean = false,
+    val artistIds: List<String> = emptyList(),
 )
 
 /**

@@ -35,6 +35,8 @@
 
 BitChord+ 1.12.1 brings in [BitChord 1.12](https://github.com/TeamBitChord/BitChord/releases/tag/v1.12): a music player over the lock screen, smart track buffering, Automix mixes planned like BitChord for PC, search and a list view in the Library, and a full-screen player on tablets and in landscape.
 
+It also adds playback on DLNA / UPnP speakers, a filter for AI-generated music, Essential Albums on artist pages, and pages and a player that stay light under light covers.
+
 BitChord+ also brings your own music server into the app.
 
 <br/>
@@ -128,6 +130,8 @@ BitChord+ has its own package name, so it installs **beside** the original BitCh
 - **Automix [Beta]**: DJ-style transitions with beat-matching and tempo-stretching.
 - **Offline downloads** with embedded metadata.
 - **Local music library** integration.
+- **DLNA / UPnP speakers**: play on network speakers, TVs and receivers, with the phone as the remote.
+- **AI-music filter** (off by default): hides listed AI artists from recommendations and autoplay, using the [AI-Music-Labeler](https://github.com/oguilleux/AI-Music-Labeler) dataset (MIT).
 - **Apple-like lyrics animation**, credit to [binimum](https://github.com/binimum/am-lyrics).
 
 #### Your library

@@ -356,9 +356,8 @@ private fun ArtworkPageBackButton(
     modifier: Modifier = Modifier,
 ) {
     val shape = CircleShape
-    val reduceDynamicBlur by AppSettings.reduceDynamicBlur.collectAsStateWithLifecycle()
     val useLiquidGlass = LocalLiquidGlassEnabled.current && isGlassSupported()
-    val contentColor = if (useLiquidGlass && !reduceDynamicBlur) {
+    val contentColor = if (useLiquidGlass) {
         glassContentColor()
     } else {
         MaterialTheme.colorScheme.onSurface
@@ -701,9 +700,8 @@ fun FloatingSearchPill(
     hazeState: HazeState?,
     modifier: Modifier = Modifier,
 ) {
-    val reduceDynamicBlur by AppSettings.reduceDynamicBlur.collectAsStateWithLifecycle()
     val useLiquidGlass = LocalLiquidGlassEnabled.current && isGlassSupported()
-    val ink = if (useLiquidGlass && !reduceDynamicBlur) glassContentColor() else MaterialTheme.colorScheme.onSurface
+    val ink = if (useLiquidGlass) glassContentColor() else MaterialTheme.colorScheme.onSurface
     Row(
         modifier = modifier
             .fillMaxWidth()
